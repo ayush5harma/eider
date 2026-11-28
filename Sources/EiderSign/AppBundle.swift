@@ -117,6 +117,12 @@ struct AppBundle {
         }
     }
 
+    /// Sets one Info.plist key of the app (`relativePath` nil) or of a nested bundle.
+    func setInfoValue(_ value: Any, forKey key: String, inBundle relativePath: String? = nil) throws {
+        let bundle = relativePath.map { url.appendingPathComponent($0) } ?? url
+        try editInfo(at: bundle) { $0[key] = value }
+    }
+
     private func editInfo(at bundle: URL, _ change: (inout [String: Any]) -> Void) throws {
         let infoURL = bundle.appendingPathComponent("Info.plist")
         var format = PropertyListSerialization.PropertyListFormat.xml
