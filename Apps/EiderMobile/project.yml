@@ -54,6 +54,14 @@ targets:
         PROVISIONING_PROFILE_SPECIFIER: $(EIDER_PROFILE)
         CODE_SIGN_IDENTITY: $(EIDER_IDENTITY:default=Apple Development)
     dependencies:
+      # Not linked: EiderSign injects it into apps whose app groups the
+      # profile cannot grant (Settings > Signing Defaults > Injection).
+      - target: EiderGroups
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: frameworks
       - package: Eider
         product: EiderCore
       - package: Eider
@@ -63,3 +71,26 @@ targets:
       - package: Eider
         product: EiderPairing
     scheme: {}
+  # The app-group redirect library (Shims/ipa-groups-ios.m), embedded in
+  # Eider's Frameworks for EiderSign to inject into apps it signs. It is
+  # signed by the app's embed phase, so the target itself does not sign.
+  EiderGroups:
+    type: library.dynamic
+    platform: iOS
+    deploymentTarget: "17.0"
+    # The file name the app looks for (MobileModel+Signing.swift); set here,
+    # not through EXECUTABLE_PREFIX, so the embed phase's reference matches.
+    productName: libEiderGroups
+    sources:
+      - path: ../../Shims/ipa-groups-ios.m
+    dependencies:
+      - sdk: Foundation.framework
+      - sdk: Security.framework
+    settings:
+      base:
+        PRODUCT_NAME: libEiderGroups
+        EXECUTABLE_PREFIX: ""
+        LD_DYLIB_INSTALL_NAME: "@rpath/libEiderGroups.dylib"
+        CLANG_ENABLE_OBJC_ARC: YES
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO

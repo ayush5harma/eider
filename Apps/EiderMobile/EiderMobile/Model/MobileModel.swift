@@ -1,4 +1,5 @@
 import EiderCore
+import EiderSign
 import Foundation
 import Observation
 
@@ -84,6 +85,12 @@ final class MobileModel {
     var defaultCertificateID: UUID?
     /// Asked once per certificate per session: OCSP is a network round trip.
     var revocation: [UUID: RevocationState] = [:]
+
+    /// The install options chosen last: the next Install sheet starts from
+    /// them, and Settings > Signing Defaults edits them. Saved on change.
+    var signingPreferences = SigningPreferencesStore().load() {
+        didSet { if signingPreferences != oldValue { SigningPreferencesStore().save(signingPreferences) } }
+    }
 
     // Installing on this device
     var installReadiness: InstallReadiness?

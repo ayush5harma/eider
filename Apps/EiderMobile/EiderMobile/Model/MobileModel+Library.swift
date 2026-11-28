@@ -1,4 +1,5 @@
 import EiderCore
+import EiderSign
 import Foundation
 
 extension MobileModel {
@@ -48,11 +49,13 @@ extension MobileModel {
         installRequest = InstallRequest(ipa: ipa, replacing: offer.installed)
     }
 
-    /// Every update in turn with the default certificate and each app's own
-    /// bundle id, no sheet per app; each row shows its own steps.
+    /// Every update in turn with the remembered options and certificate (the
+    /// default one when that is gone) and each app's own installed bundle id,
+    /// no sheet per app; each row shows its own steps.
     func updateAll() async {
         guard !isUpdatingAll else { return }
-        guard let certificate = defaultCertificate else {
+        let preferences = signingPreferences
+        guard let certificate = preferredCertificate(preferences) else {
             errorMessage = "Add a certificate first. Update All signs with the default certificate."
             tab = .certificates
             return
@@ -70,12 +73,16 @@ extension MobileModel {
             else { continue }
             let job = InstallJob()
             updateJobs[offer.id] = job
-            var options = SignOptions()
-            options.bundleIdentifier = offer.installed.bundleID
+            var overrides = ipa.bundleID.flatMap { preferences.appOverrides[$0] } ?? .init()
+            overrides.bundleIdentifier = offer.installed.bundleID
+            let options = signOptions(preferences, overrides: overrides)
             await job.run(
                 .init(ipa: ipa, ipaURL: library.fileURL(of: ipa), certificate: certificate, options: options),
                 model: self)
-            if job.installed != nil { updateJobs[offer.id] = nil }
+            if job.installed != nil {
+                updateJobs[offer.id] = nil
+                if preferences.deleteIPAAfterInstall { await deleteIPA(ipa) }
+            }
         }
     }
 
