@@ -32,7 +32,9 @@ final class BrowsePublishingTests: XCTestCase {
         for text in ["cafe", "beta works", "same", "nothing like this", ""] {
             model.filter.text = text
             await model.settleBrowse()
-            XCTAssertEqual(model.browseResults.map(\.id), OldBrowseFilter.apply(model.filter, to: model.catalog).map(\.id), text)
+            // The old implementation's apps, in the index's ranked order.
+            XCTAssertEqual(Set(model.browseResults.map(\.id)), Set(OldBrowseFilter.apply(model.filter, to: model.catalog).map(\.id)), text)
+            XCTAssertEqual(model.browseResults.map(\.id), BrowseIndex(model.catalog).results(for: model.filter).map(\.id), text)
         }
         model.filter.source = BrowseFixtures.sourceB
         await model.settleBrowse()

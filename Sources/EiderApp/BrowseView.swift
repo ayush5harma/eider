@@ -53,6 +53,7 @@ struct BrowseView: View {
                 Text("Add a source to see the apps it offers.")
             } actions: {
                 Button("Go to Sources") { model.selection = .sources }
+                    .primaryActionStyle()
             }
         } else {
             // Read once: a body that read the property twice paid for it twice.
