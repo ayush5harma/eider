@@ -80,3 +80,10 @@ enum ProbeApp {
         try data.write(to: url)
     }
 }
+
+extension ProbeApp {
+    /// Any plist or .strings file as a dictionary.
+    static func plist(_ url: URL) throws -> [String: Any] {
+        try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any] ?? [:]
+    }
+}

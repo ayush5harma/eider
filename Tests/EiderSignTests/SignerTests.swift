@@ -202,14 +202,14 @@ final class SignerTests: XCTestCase {
         return try PropertyListSerialization.propertyList(from: blob.dropFirst(8), format: nil) as? [String: Any] ?? [:]
     }
 
-    private func assertThrows(
-        _ body: @autoclosure () async throws -> Void,
+    private func assertThrows<Result>(
+        _ body: @autoclosure () async throws -> Result,
         _ expected: SigningError,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async {
         do {
-            try await body()
+            _ = try await body()
             XCTFail("did not throw \(expected)", file: file, line: line)
         } catch {
             XCTAssertEqual(error as? SigningError, expected, file: file, line: line)

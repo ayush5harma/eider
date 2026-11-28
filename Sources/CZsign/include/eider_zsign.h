@@ -78,12 +78,25 @@ typedef struct {
     const char *version;
     int enable_documents;
     int remove_supported_devices;
+    /// NULL or empty signs with the profile's own Entitlements; otherwise this
+    /// plist is signed instead (application-identifier still rewritten).
+    const char *entitlements_path;
 } eider_sign_request;
 
 /// Signs every nested bundle inner first, then the app, with a SHA-1 and a
 /// SHA-256 CodeDirectory, and writes embedded.mobileprovision. Returns 0 on
 /// success; on failure *error holds zsign's last error message (free it).
 int eider_sign_app(const eider_sign_request *request, char **error);
+
+/// Adds an LC_LOAD_DYLIB for load_path to every architecture of the Mach-O
+/// at path, in place; nothing when it is there already. Refuses, changing
+/// nothing, when any architecture has no room left after its load commands.
+/// Returns 0 on success; on failure *error says why (free it).
+int eider_macho_add_dylib(const char *path, const char *load_path, char **error);
+
+/// Removes every LC_LOAD_DYLIB and LC_LOAD_WEAK_DYLIB naming one of
+/// load_paths from every architecture of the Mach-O at path, in place.
+int eider_macho_remove_dylibs(const char *path, const char *const *load_paths, size_t count, char **error);
 
 #ifdef __cplusplus
 }
