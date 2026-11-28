@@ -1,3 +1,4 @@
+import EiderSign
 import Foundation
 
 // The two seams between the app and the libraries that do the device work:
@@ -20,15 +21,11 @@ struct CertificateSummary: Sendable {
     let certificateExpires: Date
 }
 
-/// What the Install sheet lets a person change. nil keeps the app's own value.
-struct SignOptions: Sendable, Equatable {
-    var bundleIdentifier: String?
-    var displayName: String?
-    var version: String?
-    var removeSupportedDevices = false
-    var enableFileSharing = false
-    var removeURLSchemes = false
-}
+/// What the Install sheet lets a person change: EiderSign's own options, a
+/// plain value type in which nil and false keep the app as it is. Aliased
+/// rather than copied because there are some thirty of them; the remembered
+/// choices they are made from are EiderSign's SigningPreferences.
+typealias SignOptions = SigningOptions
 
 /// The OCSP answer for a certificate.
 enum RevocationState: Sendable, Equatable {
@@ -77,7 +74,9 @@ protocol SigningService: Sendable {
     /// throws a message for the person when it does not fit.
     func inspect(_ certificate: CertificateMaterial) async throws -> CertificateSummary
     func revocationStatus(of certificate: CertificateMaterial) async -> RevocationState
-    func sign(appAt appURL: URL, certificate: CertificateMaterial, options: SignOptions) async throws
+    /// Returns what signing wants the person to know: entitlements the
+    /// profile cannot grant, app groups redirected or at risk.
+    func sign(appAt appURL: URL, certificate: CertificateMaterial, options: SignOptions) async throws -> [String]
 }
 
 /// Unpacks an IPA, packs a signed .app back into one, and installs it on this
