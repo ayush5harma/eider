@@ -17,10 +17,20 @@ extension MobileModel {
     func recomputeUpdates() async {
         let installed = installed
         let catalog = catalog
-        updates = await Task.detached(priority: .utility) {
+        // A source refresh and an install finishing together each start one; the
+        // older snapshot must not land last and bring back an installed update.
+        updatesGeneration += 1
+        let generation = updatesGeneration
+        let computed = await Task.detached(priority: .utility) {
             UpdateChecker.updates(installed: installed, catalog: catalog)
         }.value
+        guard generation == updatesGeneration else { return }
+        updates = computed
     }
+
+    /// The Updates tab badge: the same array the Updates list shows, so the two
+    /// cannot disagree.
+    var updateBadgeCount: Int { updates.count }
 
     // MARK: Downloads
 

@@ -7,10 +7,14 @@ struct RootView: View {
     @Bindable var model: AppModel
 
     var body: some View {
+        // Read here, in body, rather than only inside the List's row closure: on
+        // iOS a badge read only inside the TabView's content closure stayed at 1
+        // after the list it counts was emptied, and this sidebar is the same shape.
+        let badges = SidebarBadges(updates: model.updates.count, activity: model.activity.pendingCount)
         NavigationSplitView {
             List(SidebarSection.allCases, selection: $model.selection) { section in
                 Label(section.title, systemImage: Self.symbol(section))
-                    .badge(badge(for: section))
+                    .badge(badges.count(for: section))
                     .tag(section)
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 180, max: 240)
@@ -63,11 +67,16 @@ struct RootView: View {
         }
     }
 
-    private func badge(for section: SidebarSection) -> Int {
-        switch section {
-        case .updates: return model.updates.count
-        case .activity: return model.activity.pendingCount
-        default: return 0
+    private struct SidebarBadges {
+        let updates: Int
+        let activity: Int
+
+        func count(for section: SidebarSection) -> Int {
+            switch section {
+            case .updates: return updates
+            case .activity: return activity
+            default: return 0
+            }
         }
     }
 
