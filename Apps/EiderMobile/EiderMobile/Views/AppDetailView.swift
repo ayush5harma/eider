@@ -153,6 +153,7 @@ private struct Detail: View {
                 infoLine("Source", entry.source.name)
                 if let developer = app.developerName { infoLine("Developer", developer) }
                 infoLine("Bundle ID", app.bundleID, monospaced: true)
+                if app.nameIsGenerated { infoLine("Name", "Made up from the file or bundle id") }
                 if let size = latest?.size { infoLine("Size", Format.size(size)) }
                 if let category = app.category { infoLine("Category", category.capitalized) }
                 if let minimum = latest?.minOSVersion { infoLine("Compatibility", "Requires iOS \(minimum) or later") }

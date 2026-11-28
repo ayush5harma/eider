@@ -5,6 +5,11 @@ extension CatalogSource {
     public var warningsLabel: String {
         warnings.count == 1 ? "1 warning" : "\(warnings.count) warnings"
     }
+
+    /// The same for info-level lines, which are not problems: "1 note", "2 notes".
+    public var notesLabel: String {
+        notes.count == 1 ? "1 note" : "\(notes.count) notes"
+    }
 }
 
 public struct SourceImportProgress: Equatable, Sendable {
