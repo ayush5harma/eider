@@ -83,9 +83,11 @@ final class BrowseIndexTests: XCTestCase {
     private func assertAgrees(_ catalog: [SourcedApp], filters: [BrowseFilter], file: StaticString = #filePath, line: UInt = #line) {
         let index = BrowseIndex(catalog)
         for filter in filters {
+            // The same apps; the order is the index's ranking, tested on its own below.
             let expected = OldBrowseFilter.apply(filter, to: catalog).map(\.id)
             let actual = index.results(for: filter).map(\.id)
-            XCTAssertEqual(actual, expected, "text \(filter.text.debugDescription) source \(String(describing: filter.source))", file: file, line: line)
+            XCTAssertEqual(actual.count, expected.count, "text \(filter.text.debugDescription) source \(String(describing: filter.source))", file: file, line: line)
+            XCTAssertEqual(Set(actual), Set(expected), "text \(filter.text.debugDescription) source \(String(describing: filter.source))", file: file, line: line)
         }
     }
 
@@ -145,5 +147,58 @@ final class BrowseIndexTests: XCTestCase {
         XCTAssertEqual(source.warningsLabel, "1 warning")
         source.warnings = ["one", "two"]
         XCTAssertEqual(source.warningsLabel, "2 warnings")
+    }
+
+    // MARK: Ranking
+
+    /// Typing "iSH" on the owner's iPhone listed Fishing and other names that
+    /// merely hold "ish" above the app named iSH.
+    func testAnExactNameComesBeforeNamesThatOnlyContainTheText() {
+        let source = BrowseFixtures.source(BrowseFixtures.sourceA, name: "A")
+        let catalog = [
+            BrowseFixtures.entry(source, "com.fish.game", "Fishing"),
+            BrowseFixtures.entry(source, "com.ws.publish", "Publisher", subtitle: "Publish anywhere"),
+            BrowseFixtures.entry(source, "app.ish.ish", "iSH"),
+            BrowseFixtures.entry(source, "com.english.dict", "Dictionary", subtitle: "English words"),
+            BrowseFixtures.entry(source, "com.ish.shell", "iSH Shell"),
+        ]
+        let found = BrowseIndex(catalog).results(for: BrowseFilter(text: "iSH")).map(\.app.name)
+        XCTAssertEqual(found.prefix(2), ["iSH", "iSH Shell"])
+    }
+
+    func testRankingOrderIsExactThenPrefixThenWordPrefixThenBundleIDThenTheRest() {
+        let source = BrowseFixtures.source(BrowseFixtures.sourceA, name: "A")
+        let catalog = [
+            BrowseFixtures.entry(source, "com.a.other", "Other", developer: "Deltaworks"),  // developer
+            BrowseFixtures.entry(source, "com.a.zdelta", "Zdeltas"),                      // name substring
+            BrowseFixtures.entry(source, "com.delta.box", "Box"),                         // bundle id component
+            BrowseFixtures.entry(source, "com.a.retro", "Retro Delta"),                   // word prefix
+            BrowseFixtures.entry(source, "com.a.deltaplus", "Delta Plus"),                // name prefix
+            BrowseFixtures.entry(source, "com.a.delta", "Delta"),                         // exact
+        ]
+        let found = BrowseIndex(catalog).results(for: BrowseFilter(text: "delta")).map(\.app.name)
+        XCTAssertEqual(found, ["Delta", "Delta Plus", "Retro Delta", "Box", "Zdeltas", "Other"])
+    }
+
+    func testRankingFoldsCaseAndAccentsAndTreatsSeveralWordsAsAPhrase() {
+        let source = BrowseFixtures.source(BrowseFixtures.sourceA, name: "A")
+        let catalog = [
+            BrowseFixtures.entry(source, "com.a.notes", "Notes for Zeta"),
+            BrowseFixtures.entry(source, "com.a.zeta", "Zeta Notes"),
+            BrowseFixtures.entry(source, "com.a.cafe", "Café"),
+            BrowseFixtures.entry(source, "com.a.cafes", "Cafeteria"),
+        ]
+        let index = BrowseIndex(catalog)
+        XCTAssertEqual(index.results(for: BrowseFilter(text: "zeta  notes")).map(\.app.name), ["Zeta Notes", "Notes for Zeta"])
+        XCTAssertEqual(index.results(for: BrowseFilter(text: "CAFE")).map(\.app.name), ["Café", "Cafeteria"])
+    }
+
+    func testEqualRanksKeepNameOrder() {
+        let source = BrowseFixtures.source(BrowseFixtures.sourceA, name: "A")
+        let catalog = [
+            BrowseFixtures.entry(source, "com.a.2", "Fishing B"),
+            BrowseFixtures.entry(source, "com.a.1", "Fishing A"),
+        ]
+        XCTAssertEqual(BrowseIndex(catalog).results(for: BrowseFilter(text: "ish")).map(\.app.name), ["Fishing A", "Fishing B"])
     }
 }
