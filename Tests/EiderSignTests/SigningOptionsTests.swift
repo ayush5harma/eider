@@ -190,6 +190,8 @@ final class SigningOptionsTests: XCTestCase {
             try MachOFile(url: app.appendingPathComponent("PlugIns/Widget.appex/Widget")).dylibs
                 .contains("@executable_path/../../Frameworks/libEiderGroups.dylib"),
             "extensions use the groups too")
+        XCTAssertEqual(try ProbeApp.info(app)["EiderAppGroups"] as? [String], ["group.io.github.ayush5harma.probe"])
+        XCTAssertEqual(try ProbeApp.info(app, "PlugIns/Widget.appex")["EiderAppGroups"] as? [String], ["group.io.github.ayush5harma.probe"])
         XCTAssertEqual(report.warnings, [])
     }
 

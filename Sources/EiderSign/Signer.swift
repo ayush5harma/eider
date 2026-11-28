@@ -97,6 +97,18 @@ actor ZsignEngine {
         }
 
         try app.applyEdits(options, removing: removed, report: &report)
+        // zsign with one identity replaces only the main app's profile, so
+        // an extension kept the one it shipped with and iOS refused the
+        // install: iSH 1.3.3's file provider carried its TestFlight profile,
+        // "Failed to install embedded profile for app.ish.iSH.FileProvider:
+        // 0xe800801f (Attempted to install a Beta profile without the proper
+        // entitlement.)" (measured 2026-11-28). Xcode embeds the profile in
+        // every app and extension, so this does the same.
+        for bundle in survivors {
+            try certificate.profileData.write(
+                to: app.url.appendingPathComponent(bundle.relativePath).appendingPathComponent("embedded.mobileprovision"),
+                options: .atomic)
+        }
         let injector = Injector(app: app, path: options.injectionPath)
         if options.removeInjectedLibraries {
             report.removedLoadPaths = try injector.removeInjected()
@@ -110,6 +122,15 @@ actor ZsignEngine {
             // Extensions use the groups too (a file provider, a widget), and
             // each process loads its own copy of the redirect.
             report.injectedLoadPaths.append(try injector.inject(groupLibrary, intoExtensions: extensions))
+            // Apps read their group ids from their own signature, which no
+            // longer lists them: iSH 1.3.3 asked SecTask for
+            // com.apple.security.application-groups, got nothing, and threw
+            // "createDirectoryAtURL: URL is nil" (measured 2026-11-28). The
+            // redirect answers that question from this key.
+            try app.setInfoValue(groups, forKey: Self.appGroupsInfoKey)
+            for bundle in extensions {
+                try app.setInfoValue(groups, forKey: Self.appGroupsInfoKey, inBundle: bundle.relativePath)
+            }
             report.redirectedAppGroups = groups
         }
         if options.injectionPath == .rpath, !libraries.isEmpty,
@@ -150,6 +171,9 @@ actor ZsignEngine {
         }
         return report
     }
+
+    /// Read by Shims/ipa-groups-ios.m; the two must agree.
+    static let appGroupsInfoKey = "EiderAppGroups"
 
     private static func validate(_ options: SigningOptions) throws {
         let identifiers = [options.bundleIdentifier] + options.bundleIdentifierReplacements.values.map { Optional($0) }
