@@ -8,7 +8,10 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        tabs
+        // Read here, in body, not inside the TabView's content closure: the tab
+        // bar badge was read only there and stayed at 1 on the owner's iPhone
+        // after Update All emptied the list, which reads the same array.
+        tabs(updateBadge: model.updateBadgeCount)
             .sheet(item: $model.installRequest) { request in
                 InstallSheet(request: request)
             }
@@ -34,20 +37,20 @@ struct RootView: View {
             }
     }
 
-    @ViewBuilder private var tabs: some View {
+    @ViewBuilder private func tabs(updateBadge: Int) -> some View {
         @Bindable var model = model
         if #available(iOS 26, *) {
-            modernTabs.tabBarMinimizeBehavior(.onScrollDown)
+            modernTabs(updateBadge: updateBadge).tabBarMinimizeBehavior(.onScrollDown)
         } else if #available(iOS 18, *) {
-            modernTabs
+            modernTabs(updateBadge: updateBadge)
         } else {
             TabView(selection: $model.tab) {
-                BrowseView().tabItem { Label("Browse", systemImage: "square.grid.2x2") }.tag(AppTab.browse)
-                LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag(AppTab.library)
-                UpdatesView().tabItem { Label("Updates", systemImage: "arrow.down.circle") }.tag(AppTab.updates)
-                    .badge(model.updates.count)
-                SourcesView().tabItem { Label("Sources", systemImage: "tray.2") }.tag(AppTab.sources)
-                CertificatesView().tabItem { Label("Certificates", systemImage: "checkmark.seal") }.tag(AppTab.certificates)
+                BrowseView().tabItem { Label("Browse", systemImage: TabSymbol.browse) }.tag(AppTab.browse)
+                LibraryView().tabItem { Label("Library", systemImage: TabSymbol.library) }.tag(AppTab.library)
+                UpdatesView().tabItem { Label("Updates", systemImage: TabSymbol.updates) }.tag(AppTab.updates)
+                    .badge(updateBadge)
+                SourcesView().tabItem { Label("Sources", systemImage: TabSymbol.sources) }.tag(AppTab.sources)
+                CertificatesView().tabItem { Label("Certificates", systemImage: TabSymbol.certificates) }.tag(AppTab.certificates)
             }
         }
     }
@@ -55,17 +58,27 @@ struct RootView: View {
     /// Browse is the search-role tab: on iOS 26 it floats beside the glass tab
     /// bar and its search field takes the bar's place, as in the system apps.
     @available(iOS 18, *)
-    private var modernTabs: some View {
+    private func modernTabs(updateBadge: Int) -> some View {
         @Bindable var model = model
         return TabView(selection: $model.tab) {
-            Tab("Library", systemImage: "books.vertical", value: AppTab.library) { LibraryView() }
-            Tab("Updates", systemImage: "arrow.down.circle", value: AppTab.updates) { UpdatesView() }
-                .badge(model.updates.count)
-            Tab("Sources", systemImage: "tray.2", value: AppTab.sources) { SourcesView() }
-            Tab("Certificates", systemImage: "checkmark.seal", value: AppTab.certificates) { CertificatesView() }
+            Tab("Library", systemImage: TabSymbol.library, value: AppTab.library) { LibraryView() }
+            Tab("Updates", systemImage: TabSymbol.updates, value: AppTab.updates) { UpdatesView() }
+                .badge(updateBadge)
+            Tab("Sources", systemImage: TabSymbol.sources, value: AppTab.sources) { SourcesView() }
+            Tab("Certificates", systemImage: TabSymbol.certificates, value: AppTab.certificates) { CertificatesView() }
             Tab("Browse", systemImage: "magnifyingglass", value: AppTab.browse, role: .search) { BrowseView() }
         }
         .tabViewStyle(.sidebarAdaptable)
+    }
+
+    /// The Mac sidebar's symbols, so a section looks the same on both. Browse
+    /// before iOS 18 has no search role, so it takes the Mac's storefront.
+    private enum TabSymbol {
+        static let library = "square.grid.2x2"
+        static let updates = "arrow.down.app"
+        static let sources = "tray.2"
+        static let certificates = "checkmark.seal"
+        static let browse = "storefront"
     }
 
     private var linkTitle: String {

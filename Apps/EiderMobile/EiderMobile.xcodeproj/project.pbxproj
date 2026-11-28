@@ -45,6 +45,7 @@
 		DB6D93B258E8C3F1DFA82F19 /* MobileModel+Sources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 540A04207CB3496336210B12 /* MobileModel+Sources.swift */; };
 		E31D95BE06D98AAB0C4D176C /* ScreenshotDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BA1778408AE2B7A78696A78 /* ScreenshotDriver.swift */; };
 		E894DE5C9EE8A8AAF40D4BFE /* PairingSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40C37265DAC4B0845D62AD87 /* PairingSetupView.swift */; };
+		EACE67E518AB4C7E19CE466C /* EiderPairing in Frameworks */ = {isa = PBXBuildFile; productRef = 4F3884F230C5BC67010EAF03 /* EiderPairing */; };
 		EB92BA71B2B0F1382261371C /* MobileModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E89C28BAB44CC28A55A09AB2 /* MobileModel.swift */; };
 		EBCE5197C955EB56E49A9F12 /* CertificatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4980DFBA1592DC0946F20D85 /* CertificatesView.swift */; };
 		ECD77188AC2940C60E17D783 /* libEiderGroups.dylib in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 11A363B8856022EC28DBC3F0 /* libEiderGroups.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -124,7 +125,7 @@
 		E89C28BAB44CC28A55A09AB2 /* MobileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileModel.swift; sourceTree = "<group>"; };
 		EC6A079160A7148133B3BB54 /* AppInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstaller.swift; sourceTree = "<group>"; };
 		ED610816CCC17A30E8660BF4 /* EiderMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EiderMobileApp.swift; sourceTree = "<group>"; };
-		"TEMP_4EA5B30A-780F-469B-8666-0527A8268BF4" /* EiderMobile.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = EiderMobile.xcconfig; sourceTree = "<group>"; };
+		"TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = EiderMobile.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -144,6 +145,7 @@
 				2D9374853784AA24F3905C45 /* EiderCore in Frameworks */,
 				9F214671ED75DB73445B39F3 /* EiderSign in Frameworks */,
 				239DD9C175413D0424C836DD /* EiderInstall in Frameworks */,
+				EACE67E518AB4C7E19CE466C /* EiderPairing in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,10 +308,10 @@
 			path = Shims;
 			sourceTree = "<group>";
 		};
-		"TEMP_852ED418-09FD-4AB4-931A-E859E4AF39F0" /* EiderMobile */ = {
+		"TEMP_E3A49783-2F07-4D80-B307-29385D080339" /* EiderMobile */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_4EA5B30A-780F-469B-8666-0527A8268BF4" /* EiderMobile.xcconfig */,
+				"TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */,
 			);
 			path = EiderMobile;
 			sourceTree = "<group>";
@@ -336,6 +338,7 @@
 				7C5BD7AB0487DAD9CE21BDB5 /* EiderCore */,
 				DB1DDA3A3B3AFFF881AFCF42 /* EiderSign */,
 				31E8C26F3242333DE7CF4837 /* EiderInstall */,
+				4F3884F230C5BC67010EAF03 /* EiderPairing */,
 			);
 			productName = EiderMobile;
 			productReference = 61B11700BC737ABD37878AC6 /* EiderMobile.app */;
@@ -474,7 +477,7 @@
 /* Begin XCBuildConfiguration section */
 		156E6C51AF002062875B96D5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4EA5B30A-780F-469B-8666-0527A8268BF4" /* EiderMobile.xcconfig */;
+			baseConfigurationReference = "TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "$(EIDER_IDENTITY:default=Apple Development)";
@@ -605,7 +608,7 @@
 		};
 		61E23140BAC0DA1594F0A634 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4EA5B30A-780F-469B-8666-0527A8268BF4" /* EiderMobile.xcconfig */;
+			baseConfigurationReference = "TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "$(EIDER_IDENTITY:default=Apple Development)";
@@ -730,6 +733,10 @@
 		31E8C26F3242333DE7CF4837 /* EiderInstall */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EiderInstall;
+		};
+		4F3884F230C5BC67010EAF03 /* EiderPairing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EiderPairing;
 		};
 		7C5BD7AB0487DAD9CE21BDB5 /* EiderCore */ = {
 			isa = XCSwiftPackageProductDependency;

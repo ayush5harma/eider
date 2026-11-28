@@ -27,15 +27,18 @@ extension MobileModel {
     /// The installed record for a listed entry, matched the Mac's way: a tweak
     /// source lists many apps under one id, so an install from a differently
     /// named entry of the same source is not this one.
-    func status(of entry: SourcedApp) -> InstallStatus {
-        let local = installed.first { app in
+    func installedRecord(for entry: SourcedApp) -> InstalledApp? {
+        installed.first { app in
             if let origin = app.origin {
                 return origin.sourceURL == entry.sourceURL && origin.entryID == entry.app.bundleID
                     && (origin.entryName.map { CatalogApp.nameKey($0) == entry.app.nameKey } ?? true)
             }
             return app.bundleID == entry.app.bundleID
         }
-        guard let local else { return .notInstalled }
+    }
+
+    func status(of entry: SourcedApp) -> InstallStatus {
+        guard let local = installedRecord(for: entry) else { return .notInstalled }
         if let offer = updates.first(where: { $0.installed.bundleID == local.bundleID }) {
             return .updateAvailable(from: local.version, to: offer.version.version)
         }

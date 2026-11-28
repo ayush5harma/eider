@@ -25,14 +25,27 @@ struct BrowseView: View {
                     }
                 } else if model.browseResults.isEmpty && !model.filter.isUnfiltered {
                     ContentUnavailableView.search(text: model.filter.text)
+                } else if model.browseResults.isEmpty && !model.catalog.isEmpty {
+                    // The index is built off the main actor after the catalog loads.
+                    ProgressView("Loading Apps...")
+                } else if model.browseResults.isEmpty {
+                    ContentUnavailableView("No Apps", systemImage: "storefront",
+                                           description: Text("Your sources list no apps yet. Pull to refresh them."))
                 } else {
                     // List is lazy: rows, and their icon fetches, exist only on screen.
-                    List(model.browseResults) { entry in
-                        NavigationLink(value: AppRoute(id: entry.id)) {
-                            AppRow(entry: entry)
+                    // Plain rows as in the App Store's results, under a count as Feather has.
+                    List {
+                        Section {
+                            ForEach(model.browseResults) { entry in
+                                NavigationLink(value: AppRoute(id: entry.id)) {
+                                    AppRow(entry: entry)
+                                }
+                            }
+                        } header: {
+                            Text(countText(model.browseResults.count, "App", "Apps"))
                         }
                     }
-                    .listStyle(.insetGrouped)
+                    .listStyle(.plain)
                 }
             }
             .navigationTitle("Browse")
@@ -92,6 +105,8 @@ struct AppRow: View {
     private func detail(_ version: CatalogVersion) -> String {
         var parts = [version.version]
         if let size = version.size { parts.append(Format.size(size)) }
+        // With several sources the same app can be listed twice; the source tells them apart.
+        if model.sources.count > 1 { parts.append(entry.source.name) }
         return parts.joined(separator: " \u{00B7} ")
     }
 

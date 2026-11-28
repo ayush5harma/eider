@@ -64,9 +64,8 @@ struct SettingsView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await model.checkInstallSetup() } }
             }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            // Nothing here waits to be confirmed, so the sheet closes rather than saves.
+            .toolbar { CloseToolbarItem { dismiss() } }
         }
     }
 }

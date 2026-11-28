@@ -3,7 +3,8 @@ import Foundation
 /// The catalog flattened for Browse: sorted by name once, with the text a search
 /// looks at folded (case and diacritics removed) once. Built off the main actor
 /// when the catalog changes; a query then costs one substring search per word
-/// per app instead of a locale-aware sort of the whole catalog.
+/// per app instead of a locale-aware sort of the whole catalog, and the matches
+/// are ranked (see `Rank`) so the app whose name is the query comes first.
 public final class BrowseIndex: Sendable {
     public static let empty = BrowseIndex([])
 
@@ -17,6 +18,9 @@ public final class BrowseIndex: Sendable {
     public let byID: [String: SourcedApp]
 
     private let keys: [String]
+    /// Folded name and bundle id per entry, for ranking the matches.
+    private let names: [String]
+    private let bundleIDs: [String]
     private let sourceSlot: [Int32]
     private let slotOfSource: [URL: Int32]
 
@@ -32,6 +36,8 @@ public final class BrowseIndex: Sendable {
         var slots: [URL: Int32] = [:]
         var entries: [SourcedApp] = []
         var keys: [String] = []
+        var names: [String] = []
+        var bundleIDs: [String] = []
         var sourceSlot: [Int32] = []
         entries.reserveCapacity(catalog.count)
         keys.reserveCapacity(catalog.count)
@@ -40,6 +46,8 @@ public final class BrowseIndex: Sendable {
             let entry = catalog[index]
             entries.append(entry)
             keys.append(Self.key(for: entry.app))
+            names.append(Self.fold(entry.app.name))
+            bundleIDs.append(Self.fold(entry.app.bundleID))
             let url = entry.sourceURL
             let slot: Int32
             if let known = slots[url] {
@@ -57,12 +65,16 @@ public final class BrowseIndex: Sendable {
         self.entries = entries
         self.byID = byID
         self.keys = keys
+        self.names = names
+        self.bundleIDs = bundleIDs
         self.sourceSlot = sourceSlot
         self.slotOfSource = slots
     }
 
-    /// The entries the filter lets through, in `entries` order. Every word must
-    /// match the name, bundle id, developer or subtitle, ignoring case and accents.
+    /// The entries the filter lets through. Every word must match the name,
+    /// bundle id, developer or subtitle, ignoring case and accents. With search
+    /// text they come best `Rank` first, in `entries` (name) order within a rank;
+    /// a source choice alone keeps name order.
     public func results(for filter: BrowseFilter) -> [SourcedApp] {
         if filter.isUnfiltered { return entries }
         let words = filter.words.map(Self.fold)
@@ -72,15 +84,47 @@ public final class BrowseIndex: Sendable {
             guard let slot = slotOfSource[source] else { return [] }
             wantedSlot = slot
         }
-        var results: [SourcedApp] = []
+        // One bucket per rank, filled in name order: a stable sort in one pass.
+        var buckets = Array(repeating: [SourcedApp](), count: Rank.allCases.count)
         for index in entries.indices {
             if let wantedSlot, sourceSlot[index] != wantedSlot { continue }
             let key = keys[index]
             if words.allSatisfy({ key.range(of: $0, options: .literal) != nil }) {
-                results.append(entries[index])
+                let rank = words.isEmpty ? .exactName : Self.rank(words: words, name: names[index], bundleID: bundleIDs[index])
+                buckets[rank.rawValue].append(entries[index])
             }
         }
-        return results
+        return buckets.flatMap { $0 }
+    }
+
+    /// How well an app that matches every word matches it, best first. A name
+    /// that merely holds the text ("Fishing" for "ish") comes after the app
+    /// named by it and after a bundle id that names it.
+    enum Rank: Int, CaseIterable {
+        case exactName, namePrefix, nameWordPrefix, bundleID, nameContains, otherField
+    }
+
+    /// `words` and the fields are folded already; the words count as one
+    /// phrase, joined by single spaces, for the exact and prefix ranks.
+    static func rank(words: [String], name: String, bundleID: String) -> Rank {
+        let phrase = words.joined(separator: " ")
+        let nameWords = Self.words(of: name)
+        let normalizedName = nameWords.joined(separator: " ")
+        if name == phrase || normalizedName == phrase { return .exactName }
+        if name.hasPrefix(phrase) || normalizedName.hasPrefix(phrase) { return .namePrefix }
+        if words.allSatisfy({ word in nameWords.contains { $0.hasPrefix(word) } }) { return .nameWordPrefix }
+        let components = bundleID.split(separator: ".")
+        if bundleID.hasPrefix(phrase) || words.allSatisfy({ word in components.contains { $0.hasPrefix(word) } }) {
+            return .bundleID
+        }
+        if words.allSatisfy({ name.range(of: $0, options: .literal) != nil }) { return .nameContains }
+        return .otherField
+    }
+
+    /// The name's words: runs of letters and digits, so "Retro-Delta" and
+    /// "Retro Delta" both have a word starting "delta".
+    private static func words(of text: String) -> [String] {
+        text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
     private static func key(for app: CatalogApp) -> String {
