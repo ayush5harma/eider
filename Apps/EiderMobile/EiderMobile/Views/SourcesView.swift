@@ -206,6 +206,9 @@ private struct SourceRow: View {
                 } else if !source.warnings.isEmpty {
                     Pill(text: source.warnings.count == 1 ? "1 warning" : "\(source.warnings.count) warnings",
                          systemImage: "exclamationmark.triangle", tint: .orange)
+                } else if !source.notes.isEmpty {
+                    // Info, not a problem: plain secondary text instead of the orange pill.
+                    Text(source.notes.count == 1 ? "1 note" : "\(source.notes.count) notes").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -241,6 +244,13 @@ private struct SourceDetailView: View {
                     Section("Warnings") {
                         ForEach(Array(source.warnings.enumerated()), id: \.offset) { _, warning in
                             Text(warning).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !source.notes.isEmpty {
+                    Section("Notes") {
+                        ForEach(Array(source.notes.enumerated()), id: \.offset) { _, note in
+                            Text(note).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
