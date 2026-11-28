@@ -14,10 +14,22 @@ struct UpdatesView: View {
                         Text(model.installed.isEmpty
                              ? "Apps you install with Eider are checked against your sources here."
                              : "Every app Eider installed is up to date with your sources.")
+                    } actions: {
+                        // The empty state does not scroll, so pull to refresh cannot reach it.
+                        if model.isRefreshing {
+                            ProgressView("Checking...")
+                        } else if !model.sources.isEmpty {
+                            Button("Check Now") { Task { await model.refreshAllSources() } }
+                                .secondaryActionStyle()
+                        }
                     }
                 } else {
-                    List(model.updates) { offer in
-                        UpdateRow(offer: offer)
+                    List {
+                        Section(countText(model.updates.count, "Update Available", "Updates Available")) {
+                            ForEach(model.updates) { offer in
+                                UpdateRow(offer: offer)
+                            }
+                        }
                     }
                 }
             }
@@ -25,13 +37,14 @@ struct UpdatesView: View {
             .refreshable { await model.refreshAllSources() }
             .settingsToolbar()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if model.isUpdatingAll {
-                        ProgressView()
-                    } else {
+                // Shown only with something to update: a disabled glass button on an
+                // empty page read as broken.
+                if model.isUpdatingAll {
+                    ToolbarItem(placement: .topBarTrailing) { ProgressView() }
+                } else if !model.updates.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button("Update All") { Task { await model.updateAll() } }
                             .primaryActionStyle()
-                            .disabled(model.updates.isEmpty)
                     }
                 }
             }
