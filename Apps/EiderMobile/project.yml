@@ -60,4 +60,6 @@ targets:
         product: EiderSign
       - package: Eider
         product: EiderInstall
+      - package: Eider
+        product: EiderPairing
     scheme: {}
