@@ -39,7 +39,11 @@ enum CatalogMerge {
     /// one that carries another (or none: 0.1.2 to 0.1.6 wrote none, and merged
     /// by bundle id alone) is refetched, because the entries the old rule folded
     /// away are gone from the file and cannot be split again.
-    static let rule = 2
+    ///
+    /// 3: entries with an empty name are listed under a name Eider makes up instead of
+    /// being skipped (`FallbackName`); a copy saved by 0.1.12 or earlier lacks them (179
+    /// entries of https://repository.apptesters.org on 2026-11-28).
+    static let rule = 3
 
     private struct Key: Hashable {
         let bundleID: String
@@ -125,7 +129,8 @@ enum CatalogMerge {
             tintColor: firstText(\.tintColor),
             category: firstText(\.category),
             screenshots: first { $0.screenshots.isEmpty ? nil : $0.screenshots } ?? [],
-            versions: versions
+            versions: versions,
+            nameIsGenerated: entries.allSatisfy(\.nameIsGenerated)
         )
     }
 

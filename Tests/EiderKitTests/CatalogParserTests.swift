@@ -55,17 +55,19 @@ final class CatalogParserTests: XCTestCase {
 
     func testSloppySourceKeepsGoodAppAndSkipsTheRestWithWarnings() throws {
         let source = try CatalogFixtures.parse("altstore-sloppy.json")
-        XCTAssertEqual(source.apps.map(\.bundleID), ["com.example.good"])
+        // The entry with no name is listed under a name Eider made up (CatalogNamelessTests), not skipped.
+        XCTAssertEqual(source.apps.map(\.bundleID), ["com.example.noname", "com.example.good"])
         let text = source.warnings.joined(separator: "\n")
         XCTAssertTrue(text.contains("No Bundle"), text)
-        XCTAssertTrue(text.contains("com.example.noname"), text)
+        XCTAssertFalse(text.contains("com.example.noname"), text)
+        XCTAssertTrue(source.notes.joined().contains("com.example.noname"), "\(source.notes)")
         XCTAssertTrue(text.contains("com.example.nodl"), text)
         XCTAssertTrue(text.contains("com.example.http"), text)
         XCTAssertTrue(text.contains("not an object"), text)
     }
 
     func testSloppyVersionsAreNormalised() throws {
-        let app = try XCTUnwrap(CatalogFixtures.parse("altstore-sloppy.json").apps.first)
+        let app = try XCTUnwrap(CatalogFixtures.parse("altstore-sloppy.json").apps.first { $0.bundleID == "com.example.good" })
         XCTAssertEqual(app.versions.map(\.version), ["4", "3", "2"], "ordered by date, newest first")
         XCTAssertEqual(app.versions[0].size, 5000, "float size")
         XCTAssertNil(app.versions[1].size, "garbage size is dropped, not fatal")

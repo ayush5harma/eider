@@ -90,7 +90,8 @@ final class SecurityNamesTests: XCTestCase {
         XCTAssertEqual(cool.versions[0].version, "1.0")
         XCTAssertEqual(cool.versions[0].build, "7")
         XCTAssertEqual(cool.versions[0].notes, "n\nm")
-        XCTAssertEqual(source.apps[1].name, "com.blank", "nothing visible left: the bundle id")
+        XCTAssertEqual(source.apps[1].name, "Blank", "nothing visible left: named from the bundle id")
+        XCTAssertTrue(source.apps[1].nameIsGenerated)
 
         let playCover = Data(#"[{"bundleID":"com.pc","name":"P\u001bC","version":"3‮","link":"https://example.com/p.ipa"}]"#.utf8)
         let pc = try SourceParser.parse(data: playCover, from: CatalogFixtures.sourceURL)
