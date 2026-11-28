@@ -5,6 +5,7 @@
 #include "bundle.h"
 #include "common.h"
 #include "openssl.h"
+#include "archo.h"
 
 #include <OpenSSL/err.h>
 #include <OpenSSL/ocsp.h>
@@ -367,7 +368,8 @@ int eider_sign_app(const eider_sign_request* request, char** error)
 	// --legacy_sha1), which codesign -dvvv shows as "Hash choices=sha1,sha256".
 	// iOS accepts either; the dual form is what EiderSign was asked to emit.
 	ZSignAsset asset;
-	bool signedOK = asset.Init("", request->p12_path, request->profile_path, "",
+	bool signedOK = asset.Init("", request->p12_path, request->profile_path,
+							   NULL == request->entitlements_path ? "" : request->entitlements_path,
 							   NULL == request->password ? "" : request->password,
 							   false, false, false);
 	if (signedOK) {
@@ -390,6 +392,122 @@ int eider_sign_app(const eider_sign_request* request, char** error)
 	}
 	ERR_clear_error();
 	return signedOK ? 0 : -1;
+}
+
+} // extern "C"
+
+// Every architecture of a thin or fat Mach-O, mapped writable; the edits
+// land in the file when it is unmapped.
+namespace {
+
+struct MappedMachO {
+	uint8_t* base = NULL;
+	size_t size = 0;
+	vector<ZArchO*> arches;
+
+	~MappedMachO()
+	{
+		for (ZArchO* arch : arches) {
+			delete arch;
+		}
+		if (NULL != base) {
+			ZFile::UnmapFile(base, size);
+		}
+	}
+
+	bool Open(const char* path, string& reason)
+	{
+		base = (uint8_t*)ZFile::MapFile(path, 0, 0, &size, false);
+		if (NULL == base || size < sizeof(uint32_t)) {
+			reason = "it could not be opened";
+			return false;
+		}
+		uint32_t magic = *((uint32_t*)base);
+		if (FAT_CIGAM == magic || FAT_MAGIC == magic) {
+			fat_header* fat = (fat_header*)base;
+			uint32_t count = (FAT_MAGIC == magic) ? fat->nfat_arch : LE(fat->nfat_arch);
+			for (uint32_t i = 0; i < count; i++) {
+				fat_arch* entry = (fat_arch*)(base + sizeof(fat_header) + sizeof(fat_arch) * i);
+				uint32_t offset = (FAT_MAGIC == magic) ? entry->offset : LE(entry->offset);
+				uint32_t length = (FAT_MAGIC == magic) ? entry->size : LE(entry->size);
+				if (!Add(base + offset, length)) {
+					reason = "one of its architectures is not a Mach-O";
+					return false;
+				}
+			}
+		} else if (!Add(base, (uint32_t)size)) {
+			reason = "it is not a Mach-O";
+			return false;
+		}
+		return !arches.empty();
+	}
+
+private:
+	bool Add(uint8_t* archBase, uint32_t length)
+	{
+		ZArchO* arch = new ZArchO();
+		if (!arch->Init(archBase, length)) {
+			delete arch;
+			return false;
+		}
+		arches.push_back(arch);
+		return true;
+	}
+};
+
+} // namespace
+
+extern "C" {
+
+int eider_macho_add_dylib(const char* path, const char* load_path, char** error)
+{
+	ZLog::SetLogLever(ZLog::E_NONE);
+	MappedMachO macho;
+	string reason;
+	if (NULL == path || NULL == load_path || !macho.Open(path, reason)) {
+		SetError(error, string("The executable could not be changed: ") + (reason.empty() ? "no path" : reason) + ".");
+		return -1;
+	}
+	// The size ZArchO::InjectDylib adds. zsign treats a free space of 0 as
+	// "unknown" and writes anyway, over whatever follows the load commands;
+	// here every architecture must show room first, so a binary is never
+	// changed in one slice and refused in the next.
+	uint32_t length = (uint32_t)strlen(load_path);
+	uint32_t needed = (uint32_t)sizeof(dylib_command) + length + (8 - length % 8);
+	for (ZArchO* arch : macho.arches) {
+		if (arch->m_uLoadCommandsFreeSpace < needed) {
+			SetError(error, "The executable has no room for another load command.");
+			return -1;
+		}
+	}
+	for (ZArchO* arch : macho.arches) {
+		if (!arch->InjectDylib(false, load_path)) {
+			SetError(error, "The load command could not be added.");
+			return -1;
+		}
+	}
+	return 0;
+}
+
+int eider_macho_remove_dylibs(const char* path, const char* const* load_paths, size_t count, char** error)
+{
+	ZLog::SetLogLever(ZLog::E_NONE);
+	MappedMachO macho;
+	string reason;
+	if (NULL == path || !macho.Open(path, reason)) {
+		SetError(error, string("The executable could not be changed: ") + (reason.empty() ? "no path" : reason) + ".");
+		return -1;
+	}
+	set<string> names;
+	for (size_t i = 0; i < count; i++) {
+		if (NULL != load_paths[i]) {
+			names.insert(load_paths[i]);
+		}
+	}
+	for (ZArchO* arch : macho.arches) {
+		arch->RemoveDylibs(names);
+	}
+	return 0;
 }
 
 } // extern "C"

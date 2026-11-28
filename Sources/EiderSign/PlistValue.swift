@@ -50,4 +50,31 @@ public enum PlistValue: Sendable, Hashable {
         if case .bool(let value) = self { return value }
         return nil
     }
+
+    public var arrayValue: [PlistValue]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
+
+    /// Back to what PropertyListSerialization writes.
+    var propertyList: Any {
+        switch self {
+        case .string(let value): return value
+        case .bool(let value): return value
+        case .integer(let value): return value
+        case .real(let value): return value
+        case .date(let value): return value
+        case .data(let value): return value
+        case .array(let values): return values.map(\.propertyList)
+        case .dictionary(let values): return values.mapValues(\.propertyList)
+        }
+    }
+
+    /// A plist file's top-level dictionary, such as an entitlements file;
+    /// nil for anything else.
+    public static func dictionary(fromPlist data: Data) -> [String: PlistValue]? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              case .dictionary(let values)? = PlistValue(propertyList: plist) else { return nil }
+        return values
+    }
 }

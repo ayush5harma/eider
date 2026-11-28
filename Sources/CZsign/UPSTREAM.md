@@ -23,7 +23,15 @@ Left out, because Eider does not use them:
 - `build/`, `test/` and the READMEs.
 
 `shim/eider_zsign.cpp` and `include/eider_zsign.h` are Eider's own code (the
-C surface Swift calls), not upstream.
+C surface Swift calls), not upstream. Besides signing and OCSP, the shim adds
+and removes dylib load commands through zsign's `ZArchO`, refusing an add
+when any architecture shows no free space after its load commands (zsign's
+own injection writes anyway when that space reads as 0).
+
+EiderSign makes every Info.plist change itself and passes zsign no bundle id,
+name, version or plist flags: zsign's rename replaces the old identifier
+anywhere inside a nested one, which applied a new identifier containing the
+old one twice.
 
 ## Local changes to upstream files
 
@@ -50,7 +58,7 @@ C surface Swift calls), not upstream.
 - Change 3 applies to every executable zsign signs with a bundle id,
   including any inside `.xpc` bundles or frameworks; EiderSign's
   explicit-profile check only covers `.app` and `.appex` bundles, the ones
-  zsign renames. Executables outside any bundle are signed with an empty
+  EiderSign renames. Executables outside any bundle are signed with an empty
   bundle id and keep the profile's value. Both are rare in iOS apps.
 
 ## Updating

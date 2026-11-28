@@ -13,6 +13,15 @@ public enum SigningError: Error, Equatable, Sendable, LocalizedError {
     case bundleIdentifierNotAllowed(bundleIdentifier: String, profileName: String, allowed: String)
     case invalidBundleIdentifier(String)
     case signingFailed(String)
+    case invalidMinimumOSVersion(String)
+    /// A path to remove that is absolute, climbs out of the app or is empty.
+    case invalidPath(String)
+    /// Info.plist or the main executable: the app would not be an app.
+    case cannotRemove(String)
+    case unreadableEntitlements(String)
+    case injectionNotFound(String)
+    case unsupportedInjection(String)
+    case injectionFailed(String)
 
     public var errorDescription: String? {
         switch self {
@@ -38,6 +47,20 @@ public enum SigningError: Error, Equatable, Sendable, LocalizedError {
             return "\"\(identifier)\" is not a bundle identifier: use letters, digits, hyphens and dots, such as com.example.app."
         case .signingFailed(let reason):
             return "Signing failed: \(reason)"
+        case .invalidMinimumOSVersion(let version):
+            return "\"\(version)\" is not an iOS version: use numbers and dots, such as 15.0."
+        case .invalidPath(let path):
+            return "\"\(path)\" is not a path inside the app: use a relative path such as Frameworks/Ads.framework."
+        case .cannotRemove(let path):
+            return "\(path) cannot be removed: the app needs it to run."
+        case .unreadableEntitlements(let name):
+            return "\(name) is not an entitlements file: it must be a property list holding a dictionary."
+        case .injectionNotFound(let name):
+            return "\(name) could not be found. Choose the file to inject again."
+        case .unsupportedInjection(let name):
+            return "\(name) cannot be injected: choose a .dylib file or a .framework folder."
+        case .injectionFailed(let reason):
+            return "Injecting failed: \(reason)"
         }
     }
 
