@@ -19,15 +19,18 @@ extension DeepLink {
 extension AppModel {
     // MARK: Install options
 
-    /// Every install, from any entry point, goes through the options sheet first.
+    /// Every install, from any entry point, goes through the options sheet
+    /// first, which starts from the choices confirmed last.
     public func requestInstall(_ request: InstallRequest) {
         pendingInstall = PendingInstall(
-            request: request, draft: InstallOptionsDraft(destination: settings.defaultInstallLocation))
+            request: request,
+            draft: InstallOptionsDraft(destination: settings.defaultInstallLocation, remembered: settings.lastInstallOptions))
     }
 
     public func confirmPendingInstall() {
         guard let pending = pendingInstall else { return }
         pendingInstall = nil
+        rememberInstallOptions(pending.draft.remembered)
         activity.start(pending.request, options: pending.draft.options())
         selection = .activity
     }
@@ -82,6 +85,32 @@ extension AppModel {
     }
 
     // MARK: Settings
+
+    /// A settings file that cannot be written must not stop the install, so
+    /// this only reports.
+    func rememberInstallOptions(_ options: RememberedInstallOptions) {
+        guard settings.lastInstallOptions != options else { return }
+        var updated = settings
+        updated.lastInstallOptions = options
+        do {
+            try updated.save(to: paths)
+            settings = updated
+        } catch {
+            errorMessage = "Could not remember the install options: \(error.localizedDescription)"
+        }
+    }
+
+    /// Settings > Reset Install Options: the next sheet starts from Eider's own defaults.
+    public func forgetInstallOptions() {
+        var updated = settings
+        updated.lastInstallOptions = nil
+        do {
+            try updated.save(to: paths)
+            settings = updated
+        } catch {
+            errorMessage = "Could not save the setting: \(error.localizedDescription)"
+        }
+    }
 
     public func setDefaultInstallLocation(_ url: URL) {
         var updated = settings
