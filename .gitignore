@@ -26,3 +26,6 @@ DerivedData/
 .claude/worktrees/
 # Built GitHub Pages site (site/build.py)
 site/dist/
+
+# Cargo output if Native/IDeviceFFI is built without CARGO_TARGET_DIR
+Native/IDeviceFFI/target/
