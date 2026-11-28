@@ -224,6 +224,12 @@ private struct SourceRow: View {
                     Button(source.warningsLabel, action: showWarnings)
                         .buttonStyle(.link)
                         .font(.caption)
+                } else if !source.notes.isEmpty {
+                    // Info, not a problem: plain secondary text, no warning wording.
+                    Button(source.notesLabel, action: showWarnings)
+                        .buttonStyle(.link)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             Menu {
@@ -235,7 +241,11 @@ private struct SourceRow: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(source.url.absoluteString, forType: .string)
                 }
-                if !source.warnings.isEmpty { Button("Show Warnings...", action: showWarnings) }
+                if !source.warnings.isEmpty {
+                    Button("Show Warnings...", action: showWarnings)
+                } else if !source.notes.isEmpty {
+                    Button("Show Notes...", action: showWarnings)
+                }
                 Divider()
                 Button("Remove Source", role: .destructive) { Task { await model.removeSource(source) } }
             } label: {
@@ -278,10 +288,26 @@ private struct WarningsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Warnings from \(source.name)").font(.title3.bold())
-            Text("Entries Eider skipped or values it ignored while reading this source.").font(.callout).foregroundStyle(.secondary)
-            List(source.warnings, id: \.self) { Text($0).textSelection(.enabled) }
-                .frame(minHeight: 160)
+            Text(source.warnings.isEmpty ? "Notes on \(source.name)" : "Warnings from \(source.name)")
+                .font(.title3.bold())
+            Text("Warnings are entries Eider skipped or values it ignored while reading this source; notes are things it did that are not problems.")
+                .font(.callout).foregroundStyle(.secondary)
+            // Offsets, not the text: two lines can read the same.
+            List {
+                if !source.warnings.isEmpty {
+                    Section("Warnings") {
+                        ForEach(Array(source.warnings.enumerated()), id: \.offset) { Text($0.element).textSelection(.enabled) }
+                    }
+                }
+                if !source.notes.isEmpty {
+                    Section("Notes") {
+                        ForEach(Array(source.notes.enumerated()), id: \.offset) {
+                            Text($0.element).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                }
+            }
+            .frame(minHeight: 160)
             HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).primaryActionStyle() }
         }
         .padding(20)
