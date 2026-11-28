@@ -22,7 +22,9 @@ enum Design {
     }
 }
 
-/// A catalog app's icon at App Store proportions, through the image pipeline.
+/// A catalog app's icon at App Store proportions, through the image pipeline,
+/// with the App Store's hairline so a white or transparent icon keeps its edge
+/// on a white row (the iOS app draws the same one). A flat stroke, cheap in a row.
 struct CatalogIcon: View {
     let url: URL?
     let sourceURL: URL?
@@ -33,6 +35,9 @@ struct CatalogIcon: View {
         RemoteImage(
             url: url, sourceURL: sourceURL, size: CGSize(width: side, height: side),
             corner: Design.iconCorner(side), fallback: name)
+            .overlay(
+                RoundedRectangle(cornerRadius: Design.iconCorner(side), style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
     }
 }
 
