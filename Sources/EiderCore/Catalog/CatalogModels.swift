@@ -47,6 +47,20 @@ public struct CatalogApp: Codable, Sendable, Hashable {
     /// Newest first.
     public var versions: [CatalogVersion]
 
+    /// Whether `name` is one Eider made up because the source gave none (`FallbackName`).
+    /// Stored as an optional so copies saved before it existed still decode.
+    private var generatedName: Bool?
+    public var nameIsGenerated: Bool {
+        get { generatedName == true }
+        set { generatedName = newValue ? true : nil }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case bundleID, name, developerName, subtitle, description, iconURL, tintColor, category
+        case screenshots, versions
+        case generatedName = "nameIsGenerated"
+    }
+
     public var latest: CatalogVersion? { versions.first }
 
     /// What makes two entries with one bundle id the same app: the name, trimmed,
@@ -61,7 +75,8 @@ public struct CatalogApp: Codable, Sendable, Hashable {
     public init(
         bundleID: String, name: String, developerName: String? = nil, subtitle: String? = nil,
         description: String? = nil, iconURL: URL? = nil, tintColor: String? = nil,
-        category: String? = nil, screenshots: [URL] = [], versions: [CatalogVersion]
+        category: String? = nil, screenshots: [URL] = [], versions: [CatalogVersion],
+        nameIsGenerated: Bool = false
     ) {
         self.bundleID = bundleID
         self.name = name
@@ -73,6 +88,7 @@ public struct CatalogApp: Codable, Sendable, Hashable {
         self.category = category
         self.screenshots = screenshots
         self.versions = versions
+        self.generatedName = nameIsGenerated ? true : nil
     }
 }
 
@@ -117,6 +133,20 @@ public struct CatalogSource: Codable, Sendable, Hashable {
     /// One line per entry skipped or value ignored while parsing.
     public var warnings: [String]
     public var fetchedAt: Date
+    /// Info-level lines: what Eider did that is not a problem, such as naming entries the
+    /// source left unnamed. Not counted as warnings. Stored as an optional so copies saved
+    /// before it existed still decode.
+    private var storedNotes: [String]?
+    public var notes: [String] {
+        get { storedNotes ?? [] }
+        set { storedNotes = newValue.isEmpty ? nil : newValue }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case url, format, name, identifier, subtitle, description, iconURL, headerURL, website
+        case tintColor, apps, news, warnings, fetchedAt, entryCount, mergeRule
+        case storedNotes = "notes"
+    }
     /// How many app entries the document listed, set only when entries sharing a
     /// bundle id were merged into one app (so `apps.count` is smaller); nil when
     /// nothing was merged or the copy predates merging.
@@ -134,8 +164,10 @@ public struct CatalogSource: Codable, Sendable, Hashable {
         subtitle: String? = nil, description: String? = nil, iconURL: URL? = nil,
         headerURL: URL? = nil, website: URL? = nil, tintColor: String? = nil,
         apps: [CatalogApp] = [], news: [CatalogNews] = [], warnings: [String] = [],
-        fetchedAt: Date = Date(), entryCount: Int? = nil, mergeRule: Int? = nil
+        fetchedAt: Date = Date(), entryCount: Int? = nil, mergeRule: Int? = nil,
+        notes: [String] = []
     ) {
+        self.storedNotes = notes.isEmpty ? nil : notes
         self.entryCount = entryCount
         self.mergeRule = mergeRule
         self.url = url
