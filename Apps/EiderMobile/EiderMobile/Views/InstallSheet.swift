@@ -1,8 +1,11 @@
 import EiderCore
+import EiderSign
 import SwiftUI
 
 /// Sign and install one IPA: pick a certificate, adjust the signing options,
-/// and watch Unpack, Sign, Package and Install run.
+/// and watch Unpack, Sign, Package and Install run. Everything starts from
+/// the options chosen last (Settings > Signing Defaults), and this app's name,
+/// bundle id and version from the ones used for it last.
 struct InstallSheet: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -13,9 +16,9 @@ struct InstallSheet: View {
     @State private var bundleID = ""
     @State private var displayName = ""
     @State private var version = ""
-    @State private var removeSupportedDevices = false
-    @State private var enableFileSharing = false
-    @State private var removeURLSchemes = false
+    /// A working copy: saved as the new defaults when Install is tapped.
+    @State private var preferences = SigningPreferences()
+    @State private var loaded = false
     @State private var addingCertificate = false
     @State private var settingUp = false
     @State private var validationMessage: String?
@@ -40,12 +43,14 @@ struct InstallSheet: View {
                 Section {
                     if model.certificates.isEmpty {
                         Button("Add a Certificate", systemImage: "plus.circle") { addingCertificate = true }
+                            .accessibilityIdentifier("install.addCertificate")
                     } else {
                         Picker("Certificate", selection: $certificateID) {
                             ForEach(model.certificates) { certificate in
                                 Text(certificate.title).tag(UUID?.some(certificate.id))
                             }
                         }
+                        .accessibilityIdentifier("install.certificate")
                         if let certificate = selectedCertificate {
                             LabeledContent("Profile", value: certificate.profile.name)
                             LabeledContent("Expires") {
@@ -62,24 +67,36 @@ struct InstallSheet: View {
                     }
                 }
 
-                Section("Signing Options") {
+                Section {
+                    LabeledContent("Name") {
+                        TextField(ipa.name, text: $displayName)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("install.displayName")
+                    }
                     LabeledContent("Bundle ID") {
                         TextField(request.replacing?.bundleID ?? ipa.bundleID ?? "Keep the app's own", text: $bundleID)
                             .multilineTextAlignment(.trailing)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                    }
-                    LabeledContent("Name") {
-                        TextField(ipa.name, text: $displayName).multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("install.bundleID")
                     }
                     LabeledContent("Version") {
                         TextField(ipa.version ?? "Keep", text: $version)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.numbersAndPunctuation)
+                            .accessibilityIdentifier("install.version")
                     }
-                    Toggle("Remove Supported Devices", isOn: $removeSupportedDevices)
-                    Toggle("Enable File Sharing", isOn: $enableFileSharing)
-                    Toggle("Remove URL Schemes", isOn: $removeURLSchemes)
+                } header: {
+                    Text("This App")
+                } footer: {
+                    if ipa.bundleID != nil {
+                        Text("Remembered for this app's next install.")
+                    }
+                }
+                .disabled(job.isRunning)
+
+                Section("Signing Options") {
+                    SigningSectionRows(preferences: $preferences, profile: selectedCertificate?.profile)
                 }
                 .disabled(job.isRunning)
 
@@ -96,6 +113,12 @@ struct InstallSheet: View {
                             .foregroundStyle(job.installed == nil ? Color.secondary : Color.green)
                             .accessibilityIdentifier("installDetail")
                     }
+                    ForEach(job.signingNotes, id: \.self) { note in
+                        Label(note, systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("installSigningNote")
+                    }
                     if let message = validationMessage ?? job.failure {
                         Text(message).font(.callout).foregroundStyle(.red)
                             .accessibilityIdentifier("installFailure")
@@ -108,6 +131,7 @@ struct InstallSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(job.installed == nil ? "Cancel" : "Done") { dismiss() }
                         .disabled(job.isRunning)
+                        .accessibilityIdentifier("install.dismiss")
                 }
             }
             // The one action of the sheet as a wide glass capsule in reach of a thumb.
@@ -134,14 +158,9 @@ struct InstallSheet: View {
             .interactiveDismissDisabled(job.isRunning)
             .sheet(isPresented: $addingCertificate) { AddCertificateView() }
             .sheet(isPresented: $settingUp) { InstallSetupView() }
-            .onAppear {
-                certificateID = certificateID ?? model.defaultCertificate?.id
-                if bundleID.isEmpty, let replacing = request.replacing, replacing.bundleID != ipa.bundleID {
-                    bundleID = replacing.bundleID
-                }
-            }
+            .onAppear(perform: load)
             .onChange(of: model.certificates) {
-                if selectedCertificate == nil { certificateID = model.defaultCertificate?.id }
+                if selectedCertificate == nil { certificateID = model.preferredCertificate(preferences)?.id }
             }
         }
     }
@@ -150,23 +169,45 @@ struct InstallSheet: View {
         model.certificates.first { $0.id == certificateID }
     }
 
+    /// The remembered choices, once: a sheet that reappears (after a pushed
+    /// section closes) keeps what the person has changed since.
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        preferences = model.signingPreferences
+        certificateID = model.preferredCertificate(preferences)?.id
+        if let original = ipa.bundleID, let remembered = preferences.appOverrides[original] {
+            bundleID = remembered.bundleIdentifier ?? ""
+            displayName = remembered.displayName ?? ""
+            version = remembered.version ?? ""
+        }
+        // An update keeps the installed app's signing id.
+        if let replacing = request.replacing, replacing.bundleID != ipa.bundleID {
+            bundleID = replacing.bundleID
+        }
+    }
+
     private func start() {
         guard let certificate = selectedCertificate else { return }
-        func value(_ text: String) -> String? {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
+        let overrides = SigningPreferences.AppOverrides(
+            bundleIdentifier: bundleID, displayName: displayName, version: version
+        ).normalized
         validationMessage = nil
-        if let id = value(bundleID), !BundleIdentifier.isValid(id) {
+        if let id = overrides.bundleIdentifier, !BundleIdentifier.isValid(id) {
             validationMessage = "\(id) is not a valid bundle id."
             return
         }
-        let options = SignOptions(
-            bundleIdentifier: value(bundleID), displayName: value(displayName), version: value(version),
-            removeSupportedDevices: removeSupportedDevices, enableFileSharing: enableFileSharing,
-            removeURLSchemes: removeURLSchemes)
+        // These choices are the next install's defaults.
+        var chosen = preferences
+        chosen.certificateID = certificate.id
+        if let original = ipa.bundleID { chosen.remember(overrides, forApp: original) }
+        model.signingPreferences = chosen
+        model.pruneSigningFiles()
+
         let request = InstallJob.Request(
-            ipa: ipa, ipaURL: model.library.fileURL(of: ipa), certificate: certificate, options: options)
+            ipa: ipa, ipaURL: model.library.fileURL(of: ipa), certificate: certificate,
+            options: model.signOptions(chosen, overrides: overrides))
+        let deleteAfterInstall = chosen.deleteIPAAfterInstall
         Task {
             // Not trusted yet: the one-time setup, not a failure at the last step.
             await model.checkInstallSetup()
@@ -180,7 +221,12 @@ struct InstallSheet: View {
                 settingUp = true
                 return
             }
-            await job.run(request, model: model)
+            guard await job.run(request, model: model) != nil else { return }
+            // An IPA imported without a catalog id learns it at install: remember under it now.
+            if ipa.bundleID == nil, let learned = model.ipas.first(where: { $0.id == ipa.id })?.bundleID {
+                model.signingPreferences.remember(overrides, forApp: learned)
+            }
+            if deleteAfterInstall { await model.deleteIPA(ipa) }
         }
     }
 }

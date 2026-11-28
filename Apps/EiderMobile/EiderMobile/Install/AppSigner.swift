@@ -21,13 +21,15 @@ struct AppSigner: SigningService {
         }
     }
 
-    func sign(appAt appURL: URL, certificate: CertificateMaterial, options: SignOptions) async throws {
+    func sign(appAt appURL: URL, certificate: CertificateMaterial, options: SignOptions) async throws -> [String] {
         let signing = try Self.signingCertificate(certificate)
-        let signingOptions = SigningOptions(
-            bundleIdentifier: options.bundleIdentifier, displayName: options.displayName, version: options.version,
-            removeSupportedDevices: options.removeSupportedDevices, enableFileSharing: options.enableFileSharing,
-            removeURLSchemes: options.removeURLSchemes)
-        try await Signer.sign(appAt: appURL, certificate: signing, options: signingOptions)
+        let report = try await Signer.sign(appAt: appURL, certificate: signing, options: options)
+        var notes = report.warnings
+        if !report.redirectedAppGroups.isEmpty {
+            let groups = report.redirectedAppGroups.joined(separator: ", ")
+            notes.append("App groups kept in the app's own storage: \(groups).")
+        }
+        return notes
     }
 
     private static func signingCertificate(_ material: CertificateMaterial) throws -> SigningCertificate {

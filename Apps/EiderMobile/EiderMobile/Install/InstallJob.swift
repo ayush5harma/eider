@@ -46,6 +46,8 @@ final class InstallJob: Identifiable {
     private(set) var installProgressLabel = "Installing"
     private(set) var installed: InstalledApp?
     private(set) var failure: String?
+    /// What signing reported beyond success: entitlements dropped, app groups redirected.
+    private(set) var signingNotes: [String] = []
 
     func phase(of step: Step) -> Phase { phases[step] ?? .waiting }
 
@@ -57,6 +59,7 @@ final class InstallJob: Identifiable {
         isRunning = true
         failure = nil
         installed = nil
+        signingNotes = []
         installDetail = nil
         installFraction = nil
         installProgressLabel = "Installing"
@@ -76,7 +79,7 @@ final class InstallJob: Identifiable {
                 try await installer.unpack(ipaAt: request.ipaURL, into: work.appendingPathComponent("unpacked", isDirectory: true))
             }
             let info = try await Task.detached { try BundleInfo.read(appAt: appURL) }.value
-            try await step(.sign) {
+            signingNotes = try await step(.sign) {
                 try await signer.sign(appAt: appURL, certificate: material, options: request.options)
             }
             let signed = work.appendingPathComponent("signed.ipa")
