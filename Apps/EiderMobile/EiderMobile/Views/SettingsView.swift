@@ -33,6 +33,15 @@ struct SettingsView: View {
             Form {
                 InstallSetupSections()
 
+                Section {
+                    NavigationLink {
+                        SigningDefaultsView()
+                    } label: {
+                        Label("Signing Defaults", systemImage: "signature")
+                    }
+                    .accessibilityIdentifier("settings.signingDefaults")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: version)
                     Link(destination: Self.repository) {

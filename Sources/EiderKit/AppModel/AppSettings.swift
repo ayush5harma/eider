@@ -8,6 +8,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The Library's offer to put apps installed before 0.1.9 on Auto was
     /// answered "Not Now". Optional so a settings file without it still reads.
     public var interfaceScaleOfferDismissed: Bool?
+    /// The install options sheet's last confirmed choices, the next sheet's
+    /// starting point. nil until the first install from this version.
+    public var lastInstallOptions: RememberedInstallOptions?
 
     public init(defaultInstallLocation: URL = InstallOptions.defaultDestination) {
         self.defaultInstallLocation = defaultInstallLocation

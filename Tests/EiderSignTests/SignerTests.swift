@@ -21,6 +21,8 @@ final class SignerTests: XCTestCase {
     func testSignsTheAppItsExtensionAndItsDylib() async throws {
         let app = try ProbeApp.build(in: material.directory)
         let certificate = try certificate()
+        // An extension from a TestFlight or ad hoc build carries its own profile.
+        try Data("stale".utf8).write(to: app.appendingPathComponent("PlugIns/Widget.appex/embedded.mobileprovision"))
 
         try await Signer.sign(appAt: app, certificate: certificate)
 
@@ -59,6 +61,9 @@ final class SignerTests: XCTestCase {
         try assertCMSVerifies(widget.appendingPathComponent("Widget"))
 
         XCTAssertEqual(try Data(contentsOf: app.appendingPathComponent("embedded.mobileprovision")), certificate.profileData)
+        XCTAssertEqual(
+            try Data(contentsOf: app.appendingPathComponent("PlugIns/Widget.appex/embedded.mobileprovision")), certificate.profileData,
+            "iOS refuses an extension whose old profile stays")
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.appendingPathComponent("_CodeSignature/CodeResources").path))
         // Unchanged without options.
         let info = try ProbeApp.info(app)
@@ -202,14 +207,14 @@ final class SignerTests: XCTestCase {
         return try PropertyListSerialization.propertyList(from: blob.dropFirst(8), format: nil) as? [String: Any] ?? [:]
     }
 
-    private func assertThrows(
-        _ body: @autoclosure () async throws -> Void,
+    private func assertThrows<Result>(
+        _ body: @autoclosure () async throws -> Result,
         _ expected: SigningError,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async {
         do {
-            try await body()
+            _ = try await body()
             XCTFail("did not throw \(expected)", file: file, line: line)
         } catch {
             XCTAssertEqual(error as? SigningError, expected, file: file, line: line)

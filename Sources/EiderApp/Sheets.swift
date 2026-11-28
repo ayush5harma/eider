@@ -14,17 +14,36 @@ struct InstallOptionsSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Install \(pending.request.title)").font(.title3.bold())
                 Form {
-                    InterfaceSizePicker(selection: draft(\.interfaceScale))
-                    Toggle("Run in the Mac idiom", isOn: draft(\.macIdiom))
-                    Toggle("Keychain shim", isOn: draft(\.keychainShim))
-                    TextField("Display name", text: draft(\.displayName), prompt: Text("Keep the app's own"))
-                    TextField("Bundle id", text: draft(\.bundleID), prompt: Text("Keep the app's own"))
-                    Toggle("Remove app extensions", isOn: draft(\.removeExtensions))
-                    Toggle("Reset the app's data before installing", isOn: draft(\.resetData))
-                    dylibRow(pending.draft.extraDylibs)
-                    LabeledContent("Install location") {
-                        Text(pending.draft.destination.path).lineLimit(1).truncationMode(.middle)
-                        Button("Choose...") { choosingFolder = true }
+                    Section {
+                        InterfaceSizePicker(selection: draft(\.interfaceScale))
+                            .accessibilityIdentifier("installOptions.interfaceSize")
+                        Toggle("Run in the Mac idiom", isOn: draft(\.macIdiom))
+                            .accessibilityIdentifier("installOptions.macIdiom")
+                        Toggle("Keychain shim", isOn: draft(\.keychainShim))
+                            .accessibilityIdentifier("installOptions.keychainShim")
+                        TextField("Display name", text: draft(\.displayName), prompt: Text("Keep the app's own"))
+                            .accessibilityIdentifier("installOptions.displayName")
+                        TextField("Bundle id", text: draft(\.bundleID), prompt: Text("Keep the app's own"))
+                            .accessibilityIdentifier("installOptions.bundleID")
+                        Toggle("Remove app extensions", isOn: draft(\.removeExtensions))
+                            .accessibilityIdentifier("installOptions.removeExtensions")
+                        Toggle("Reset the app's data before installing", isOn: draft(\.resetData))
+                            .accessibilityIdentifier("installOptions.resetData")
+                        dylibRow(pending.draft.extraDylibs)
+                        LabeledContent("Install location") {
+                            Text(pending.draft.destination.path).lineLimit(1).truncationMode(.middle)
+                            Button("Choose...") { choosingFolder = true }
+                                .accessibilityIdentifier("installOptions.chooseLocation")
+                        }
+                    } footer: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Eider starts the next install from these choices, except the name, bundle id and resetting data.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Use Defaults") { useDefaults() }
+                                .controlSize(.small)
+                                .accessibilityIdentifier("installOptions.useDefaults")
+                        }
                     }
                 }
                 .formStyle(.grouped)
@@ -66,6 +85,17 @@ struct InstallOptionsSheet: View {
                 Button("Add...") { choosingDylibs = true }
             }
         }
+    }
+
+    /// Eider's own defaults for this sheet and the next; what was typed for
+    /// this app (name, bundle id) and the install location stay.
+    private func useDefaults() {
+        guard let current = model.pendingInstall?.draft else { return }
+        var fresh = InstallOptionsDraft(destination: current.destination)
+        fresh.displayName = current.displayName
+        fresh.bundleID = current.bundleID
+        model.pendingInstall?.draft = fresh
+        model.forgetInstallOptions()
     }
 
     private func draft<T>(_ keyPath: WritableKeyPath<InstallOptionsDraft, T>) -> Binding<T> {
