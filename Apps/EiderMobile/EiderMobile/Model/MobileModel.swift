@@ -73,6 +73,7 @@ final class MobileModel {
     var ipas: [LibraryIPA] = []
     var installed: [InstalledApp] = []
     var updates: [UpdateOffer<InstalledApp>] = []
+    @ObservationIgnored var updatesGeneration = 0
     var transfers: [String: Transfer] = [:]
     /// Update All runs one job at a time; the Updates row shows its steps.
     var updateJobs: [String: InstallJob] = [:]

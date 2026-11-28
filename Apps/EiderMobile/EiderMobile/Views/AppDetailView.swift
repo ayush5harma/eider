@@ -44,12 +44,36 @@ private struct Detail: View {
                         Text(DisplayText.sanitizedProse(notes)).font(.callout).lineLimit(8)
                     }
                 }
+                information
                 versionHistory
             }
             .padding()
+            .readableWidth()
         }
         .navigationTitle(app.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
+        }
+    }
+
+    /// Copying the ids, and dropping a stale "installed" record: iOS cannot tell
+    /// Eider that the app was deleted from the Home Screen.
+    private var moreMenu: some View {
+        Menu {
+            Button("Copy Bundle ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = app.bundleID }
+            if let latest {
+                Button("Copy Download Link", systemImage: "link") { UIPasteboard.general.string = latest.downloadURL.absoluteString }
+            }
+            if let record = model.installedRecord(for: entry) {
+                Divider()
+                Button("Remove from Installed List", systemImage: "minus", role: .destructive) {
+                    Task { await model.forget(record) }
+                }
+            }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
     }
 
     private var header: some View {
@@ -68,11 +92,13 @@ private struct Detail: View {
     @ViewBuilder private var status: some View {
         switch model.status(of: entry) {
         case .notInstalled: EmptyView()
+        // "with Eider": the record is what Eider installed, not proof the app is
+        // still on this iPhone, which iOS does not let an app check.
         case .installed(let version):
-            Label("Installed \u{00B7} \(version)", systemImage: "checkmark.circle.fill")
+            Label("Installed with Eider \u{00B7} \(version)", systemImage: "checkmark.circle.fill")
                 .font(.caption).foregroundStyle(.secondary)
         case .updateAvailable(let from, let to):
-            Label("\(from) installed \u{00B7} \(to) available", systemImage: "arrow.down.circle.fill")
+            Label("\(from) installed with Eider \u{00B7} \(to) available", systemImage: "arrow.down.circle.fill")
                 .font(.caption).foregroundStyle(.blue)
         }
     }
@@ -89,7 +115,7 @@ private struct Detail: View {
             Button(title) {
                 Task { await model.get(entry, version: version) }
             }
-            .primaryActionStyle()
+            .contentActionStyle()
             .accessibilityLabel("\(title) \(app.name) \(version.version)")
         }
     }
@@ -117,6 +143,50 @@ private struct Detail: View {
         .frame(width: 110)
         .padding(.vertical, 6)
         .overlay(alignment: .trailing) { Divider().frame(height: 36) }
+    }
+
+    /// The App Store's Information block, as the Mac's page has it: the facts
+    /// the strip above has no room for, one per line.
+    private var information: some View {
+        section("Information") {
+            VStack(spacing: 0) {
+                infoLine("Source", entry.source.name)
+                if let developer = app.developerName { infoLine("Developer", developer) }
+                infoLine("Bundle ID", app.bundleID, monospaced: true)
+                if let size = latest?.size { infoLine("Size", Format.size(size)) }
+                if let category = app.category { infoLine("Category", category.capitalized) }
+                if let minimum = latest?.minOSVersion { infoLine("Compatibility", "Requires iOS \(minimum) or later") }
+                infoLine("Versions", app.versions.count.formatted(), last: true)
+            }
+        }
+    }
+
+    private func infoLine(_ title: String, _ value: String, monospaced: Bool = false, last: Bool = false) -> some View {
+        VStack(spacing: 0) {
+            // ViewThatFits: side by side when it fits, stacked at large Dynamic Type sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).foregroundStyle(.secondary)
+                    Spacer(minLength: 16)
+                    infoValue(value, monospaced: monospaced).multilineTextAlignment(.trailing)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.secondary)
+                    infoValue(value, monospaced: monospaced)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.callout)
+            .padding(.vertical, 9)
+            if !last { Divider() }
+        }
+    }
+
+    private func infoValue(_ value: String, monospaced: Bool) -> some View {
+        Text(value)
+            .font(monospaced ? .callout.monospaced() : .callout)
+            .textSelection(.enabled)
+            .lineLimit(2)
     }
 
     private var screenshots: some View {

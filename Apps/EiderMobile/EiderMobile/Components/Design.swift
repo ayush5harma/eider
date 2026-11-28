@@ -26,6 +26,18 @@ extension View {
         buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
     }
 
+    /// The call to action of a page that scrolls (Get on an app page): the App
+    /// Store's filled capsule. Not glass, because it scrolls with the page.
+    func contentActionStyle() -> some View {
+        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).fontWeight(.semibold)
+    }
+
+    /// Pages meant for reading (an app page, the add bar) stop at a readable
+    /// width on iPad instead of running edge to edge.
+    func readableWidth(_ width: CGFloat = Layout.readableWidth) -> some View {
+        frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+
     /// A floating control that is not a button (the add bar's text field):
     /// interactive glass on 26, the bar material before it.
     @ViewBuilder func floatingSurface() -> some View {
@@ -56,8 +68,16 @@ extension View {
     }
 }
 
-/// An app icon: the iOS icon's continuous corner (about 22.37 percent of the
-/// side), through the shared image pipeline.
+enum Layout {
+    /// About the App Store's product page column on iPad.
+    static let readableWidth: CGFloat = 720
+    /// The iOS icon's continuous corner, about 22.37 percent of the side.
+    static func iconCorner(_ side: CGFloat) -> CGFloat { side * 0.2237 }
+}
+
+/// An app icon through the shared image pipeline, with the App Store's hairline
+/// so a white or transparent icon keeps its edge on a white row. A flat
+/// stroke, so it costs nothing extra in a list.
 struct AppIcon: View {
     let url: URL?
     let sourceURL: URL?
@@ -66,8 +86,32 @@ struct AppIcon: View {
 
     var body: some View {
         RemoteImage(url: url, sourceURL: sourceURL, size: CGSize(width: side, height: side),
-                    corner: side * 0.2237, fallback: name)
+                    corner: Layout.iconCorner(side), fallback: name)
+            .overlay(
+                RoundedRectangle(cornerRadius: Layout.iconCorner(side), style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
     }
+}
+
+/// The dismiss button of a sheet with nothing to confirm (Settings, an import
+/// summary): the system close button on 26, Done before it.
+struct CloseToolbarItem: ToolbarContent {
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            if #available(iOS 26, *) {
+                Button(role: .close, action: action)
+            } else {
+                Button("Done", action: action)
+            }
+        }
+    }
+}
+
+/// "1 app", "4,904 apps": the count a section header or a source row shows.
+func countText(_ count: Int, _ singular: String, _ plural: String) -> String {
+    count == 1 ? "1 \(singular)" : "\(count.formatted()) \(plural)"
 }
 
 /// A small capsule label ("Installed", "Development", "Default"); flat, so

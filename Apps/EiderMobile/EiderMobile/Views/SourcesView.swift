@@ -19,35 +19,41 @@ struct SourcesView: View {
                     }
                 }
 
-                Section {
-                    if model.sources.isEmpty {
-                        Text("No sources yet.").foregroundStyle(.secondary)
-                    }
-                    ForEach(model.sources) { source in
-                        NavigationLink(value: source.url) {
-                            SourceRow(source: source, failure: model.refreshFailures[source.url])
-                        }
-                        .swipeActions {
-                            Button("Remove", role: .destructive) {
-                                Task { await model.removeSource(source) }
+                if !model.sources.isEmpty {
+                    Section {
+                        ForEach(model.sources) { source in
+                            NavigationLink(value: source.url) {
+                                SourceRow(source: source, failure: model.refreshFailures[source.url])
+                            }
+                            .swipeActions {
+                                Button("Remove", role: .destructive) {
+                                    Task { await model.removeSource(source) }
+                                }
+                            }
+                            .contextMenu {
+                                Button("Copy Address", systemImage: "doc.on.doc") {
+                                    UIPasteboard.general.string = source.url.absoluteString
+                                }
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    Task { await model.removeSource(source) }
+                                }
                             }
                         }
-                        .contextMenu {
-                            Button("Copy Address", systemImage: "doc.on.doc") {
-                                UIPasteboard.general.string = source.url.absoluteString
-                            }
-                            Button("Remove", systemImage: "trash", role: .destructive) {
-                                Task { await model.removeSource(source) }
-                            }
-                        }
+                    } header: {
+                        // The refresh spinner is the toolbar's; the header counts, as Feather's does.
+                        Text(countText(model.sources.count, "Source", "Sources"))
+                    } footer: {
+                        Text("AltStore and PlayCover sources. Pull to refresh; Eider also fetches sources older than six hours when it opens; a source that fails keeps its last copy.")
                     }
-                } header: {
-                    HStack {
-                        Text("Sources")
-                        if model.isRefreshing { Spacer(); ProgressView().controlSize(.small) }
+                }
+            }
+            .overlay {
+                if model.sources.isEmpty && model.importProgress == nil {
+                    ContentUnavailableView {
+                        Label("No Sources", systemImage: "tray.2")
+                    } description: {
+                        Text("Add an AltStore or PlayCover source with its https address below, or import a list from the menu.")
                     }
-                } footer: {
-                    Text("AltStore and PlayCover sources. Pull to refresh; Eider also fetches sources older than six hours when it opens; a source that fails keeps its last copy.")
                 }
             }
             .navigationTitle("Sources")
@@ -150,6 +156,8 @@ private struct AddSourceBar: View {
         .glassCluster()
         .padding(.horizontal)
         .padding(.vertical, 8)
+        // A field across a whole iPad reads as a banner, not an input.
+        .readableWidth(560)
     }
 }
 
@@ -190,8 +198,7 @@ private struct SourceRow: View {
             AppIcon(url: source.iconURL, sourceURL: source.url, side: 44, name: source.name)
             VStack(alignment: .leading, spacing: 3) {
                 Text(source.name).font(.headline).lineLimit(1)
-                let count = source.entryCount ?? source.apps.count
-                Text("\(count == 1 ? "1 app" : "\(count) apps") \u{00B7} Refreshed \(Format.relative(source.fetchedAt))")
+                Text("\(countText(MobileModel.appCount(of: source), "app", "apps")) \u{00B7} Refreshed \(Format.relative(source.fetchedAt))")
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
@@ -237,7 +244,7 @@ private struct SourceDetailView: View {
                         }
                     }
                 }
-                Section("Apps") {
+                Section(countText(MobileModel.appCount(of: source), "App", "Apps")) {
                     ForEach(SourcedApp.entries(of: source)) { entry in
                         NavigationLink(value: AppRoute(id: entry.id)) {
                             AppRow(entry: entry)
@@ -292,9 +299,7 @@ private struct ImportResultView: View {
             }
             .navigationTitle("Import Finished")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .toolbar { CloseToolbarItem { dismiss() } }
         }
         .presentationDetents([.medium, .large])
     }

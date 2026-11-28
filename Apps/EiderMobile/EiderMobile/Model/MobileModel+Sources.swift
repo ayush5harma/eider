@@ -128,5 +128,7 @@ extension MobileModel {
 
     var allSourceURLsText: String { SourceListIO.exportText(sources) }
 
-    func appCount(of source: CatalogSource) -> Int { source.entryCount ?? source.apps.count }
+    /// Apps after merging, as the Mac counts them: a tweak repo lists each app
+    /// once per version (18,883 entries for 4,904 apps), and Browse shows apps.
+    static func appCount(of source: CatalogSource) -> Int { source.apps.count }
 }
