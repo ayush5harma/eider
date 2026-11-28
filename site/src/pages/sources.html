@@ -55,7 +55,7 @@ description: How Eider reads AltStore and PlayCover style sources, merges entrie
 <h2 id="manage">Adding, refreshing and removing</h2>
 <ul>
   <li><strong>Add</strong> a source from its https address, in the Sources page or with <code>eider source add &lt;url&gt;</code>. Adding prints how many entries the source listed.</li>
-  <li><strong>Refresh</strong> fetches a source again. In the app, sources not fetched in the last six hours are refreshed in the background when it opens, and Check for Updates (Command-R) refreshes on demand. On the command line, <code>eider source refresh</code> does every source, or one when you give its address.</li>
+  <li><strong>Refresh</strong> fetches a source again. In the app, sources not fetched in the last six hours are refreshed in the background when it opens, and Refresh Sources (Command-R) in the View menu refreshes them on demand. On the command line, <code>eider source refresh</code> does every source, or one when you give its address.</li>
   <li><strong>Remove</strong> a source with <code>eider source remove &lt;url&gt;</code>. Apps already installed from it stay installed.</li>
   <li><strong>Warnings.</strong> An entry that breaks the rules below (a download URL that is not allowed, a bundle id longer than 255 bytes) is skipped with a warning and the rest of the source still loads. A <code>sha256</code> or <code>checksum</code> that is not 64 hex characters is ignored with a warning.</li>
   <li><strong>Size cap.</strong> A source file may be at most 64 MB. The cap was raised from 20 MB after a source in real use was refused by it. A fetch fails after 30 seconds without a byte arriving, or after 15 minutes in all.</li>

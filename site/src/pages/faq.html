@@ -17,16 +17,18 @@ description: What does not work in Eider, the known issues from the release note
 </ul>
 
 <h2 id="known-issues">Known issues</h2>
-<p>From the release notes of 0.1.10 and 0.1.11, the latest releases that carry a list:</p>
+<p>From the release notes, with the version that recorded each:</p>
 <ul>
-  <li>A source added from a local file or a local network address cannot be imported back from an export. Add it by hand.</li>
-  <li>Uninstall with &ldquo;Also remove its data&rdquo; cannot move another app's data container to the Trash from inside the app without Full Disk Access.</li>
-  <li>App-specific issues found in a compatibility sweep of open-source apps, still open: Delta crashes at launch in its own code; iTorrent quits itself on its first launch and runs on the second; PPSSPP hits the sandbox's shared-memory rule.</li>
-  <li>Mac idiom was only checked on YouTube's first screens. It changes control styles and can break iPad layouts, so it is not the default.</li>
-  <li>An app that stays up with an empty window needs a per-app workaround; <code>eider doctor</code> reports it as <code>launch.window_not_attached</code> so it can be reported.</li>
-  <li>Apps installed before a release that adds a shim need reinstalling to get it.</li>
+  <li>(0.1.10, 0.1.11) App-specific issues found in a compatibility sweep of open-source apps, still open: Delta crashes at launch in its own code; iTorrent quits itself on its first launch and runs on the second; PPSSPP hits the sandbox's shared-memory rule.</li>
+  <li>(0.1.11) A source added from a local file or a local network address cannot be imported back from an export. Add it by hand.</li>
+  <li>(0.1.2 to 0.1.11) Uninstall with &ldquo;Also remove its data&rdquo; cannot move another app's data container to the Trash from inside the app without Full Disk Access.</li>
+  <li>(0.1.9) Mac idiom was only checked on YouTube's first screens. It changes control styles and can break iPad layouts, so it is not the default.</li>
+  <li>(0.1.8) Apps installed with an earlier version need reinstalling to get a newer shim.</li>
+  <li>(0.1.10) An app that stays up with an empty window needs a per-app workaround; <code>eider doctor</code> reports it as <code>launch.window_not_attached</code> so it can be reported.</li>
+  <li>(0.1.7) The Library held one app per bundle id, so installing one YouTube-variant over another replaces it.</li>
+  <li>(0.1.7 and earlier) Update and Update All had not been run against a real app with a newer version.</li>
 </ul>
-<p>Older notes also list that the Library held one app per bundle id (0.1.7), so installing one YouTube-variant over another replaces it, and that Update and Update All had not been run against a real app with a newer version (0.1.7 and earlier). Later notes do not say these were resolved, so treat them as unverified.</p>
+<p>Later notes do not say the last two were resolved, so treat them as unverified.</p>
 
 <h2 id="compatibility">What has been tried</h2>
 <ul>
