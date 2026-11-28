@@ -26,6 +26,8 @@ struct SourceSummary: Encodable {
     let needsRefresh: Bool
     let fetchedAt: Date
     let warnings: [String]
+    /// What Eider did that is not a problem, such as naming entries the source left unnamed.
+    let notes: [String]
 
     init(_ source: CatalogSource) {
         url = source.url.absoluteString
@@ -36,5 +38,6 @@ struct SourceSummary: Encodable {
         needsRefresh = source.isOverMerged
         fetchedAt = source.fetchedAt
         warnings = source.warnings
+        notes = source.notes
     }
 }

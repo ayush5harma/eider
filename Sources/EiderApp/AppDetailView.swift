@@ -178,6 +178,7 @@ struct AppDetailView: View {
             if let minimum = latest.minOSVersion { rows.append(("Compatibility", "iOS \(minimum) or later")) }
         }
         if let category = app.category { rows.append(("Category", category)) }
+        if app.nameIsGenerated { rows.append(("Name", "Made up from the file or bundle id")) }
         rows.append(("Identifier", app.bundleID))
         if let latest = app.latest { rows.append(("Download Check", model.integrityNote(for: latest))) }
         return rows

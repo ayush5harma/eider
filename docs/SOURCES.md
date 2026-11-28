@@ -12,7 +12,8 @@ An object with an `apps` array. Fields Eider reads:
 
 - Source: `name`, `identifier`, `subtitle`, `description`, `iconURL`,
   `headerURL`, `website`, `tintColor`, `news`.
-- App: `name` and `bundleIdentifier` (both required), `developerName`,
+- App: `bundleIdentifier` (required) and `name` (see "Entries with no name"
+  below), `developerName`,
   `subtitle`, `localizedDescription`, `iconURL`, `tintColor`, `category`,
   `screenshots`, `versions`.
 - Version (each entry of `versions`): `version` and `downloadURL` (both
@@ -67,7 +68,8 @@ A JSON array, or an object `{"name": ..., "data": [...]}`, of entries:
 ]
 ```
 
-`bundleID`, `name`, `version` and `link` are required. `itunesLookup` is
+`bundleID`, `version` and `link` are required, and `name` is named by Eider
+when empty (see "Entries with no name"). `itunesLookup` is
 accepted and never fetched. `checksum` is optional.
 
 ## One app, several entries
@@ -109,9 +111,42 @@ compared trimmed, with runs of whitespace collapsed, ignoring case.
   entries that were folded away are gone from the file: the app's launch check
   refetches them at once (not after six hours), and `eider source refresh`
   does the same on demand. `eider source list` says when a source needs it.
+  The rule is 3 since entries with no name started to be listed (after 0.1.12):
+  a copy saved before it lacks them, so it is refetched once as well.
 - Different sources are never merged; the same bundle id in two sources is
   two rows. Merging is not a warning; `eider source add` prints how many
   entries were listed.
+
+## Entries with no name
+
+An entry whose `name` is empty, blank or only invisible characters is not
+skipped when it has a bundle id and at least one downloadable version: it is
+listed under a name Eider makes up and marked (the detail page says the name
+was made up). In https://repository.apptesters.org on 2026-11-28, 179 of 10,492
+entries are like that (all `com.madarsoft.fitness`, one per release), and other
+clients list them.
+
+- The name is the download's file name, without the extension, the version and
+  build, with `_`, `-` and `+` as spaces, when that leaves plain words
+  (`Cam_Scanner-5.2.1.ipa` is "Cam Scanner"). A file name that carries a handle
+  or a host name (`_23.0_Pro_@someone_example.org.ipa`), a hash or only a generic
+  word is a release tag, not a name.
+- Otherwise it is the last part of the bundle id split on dots, separators and
+  camel case: `com.intsig.CamScannerLite` is "Cam Scanner Lite",
+  `com.madarsoft.fitness` is "Fitness". An id with nothing readable is the name.
+- Entries with no bundle id, or with no downloadable version, are still skipped
+  with a warning.
+
+## Warnings and notes
+
+A source records two kinds of lines. A warning is an entry skipped or a value
+ignored. A note is something Eider did that is not a problem (naming entries);
+it shows as "N notes" in plain secondary text, never as a warning badge, and
+`eider source add` prints it as `note: ...`. A kind that happens more than
+three times in one source is one line with its count and a few examples
+("179 entries had no name; Eider named them from their file or bundle id,
+e.g. com.madarsoft.fitness"); three or fewer are listed with their entry
+number and bundle id.
 
 ## Checksums
 

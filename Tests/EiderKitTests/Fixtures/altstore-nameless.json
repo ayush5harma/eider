@@ -1,0 +1,38 @@
+{
+  "name": "Nameless Repo",
+  "apps": [
+    {
+      "name": "",
+      "bundleIdentifier": "com.madarsoft.fitness",
+      "version": "23.0",
+      "downloadURL": "https://github.com/example/Repo/releases/download/28-11-2026/_23.0_Pro_%40thisismanpreets_apptesters.org.ipa",
+      "size": 1000
+    },
+    {
+      "name": "   ",
+      "bundleIdentifier": "com.intsig.CamScannerLite",
+      "versions": [{"version": "5.2.1", "downloadURL": "https://cdn.example.com/Cam_Scanner-5.2.1.ipa"}]
+    },
+    {
+      "bundleIdentifier": "tech.miidii.MDBlank",
+      "version": "1.0",
+      "downloadURL": "https://cdn.example.com/release/42.ipa"
+    },
+    {
+      "name": "",
+      "version": "1.0",
+      "downloadURL": "https://cdn.example.com/Orphan.ipa"
+    },
+    {
+      "name": "",
+      "bundleIdentifier": "com.example.nodownload",
+      "version": "1.0"
+    },
+    {
+      "name": "Proper App",
+      "bundleIdentifier": "com.example.proper",
+      "version": "2.0",
+      "downloadURL": "https://cdn.example.com/Proper.ipa"
+    }
+  ]
+}
