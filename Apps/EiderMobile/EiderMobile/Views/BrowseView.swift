@@ -9,6 +9,8 @@ struct AppRoute: Hashable {
 
 struct BrowseView: View {
     @Environment(MobileModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -31,6 +33,8 @@ struct BrowseView: View {
                 } else if model.browseResults.isEmpty {
                     ContentUnavailableView("No Apps", systemImage: "storefront",
                                            description: Text("Your sources list no apps yet. Pull to refresh them."))
+                } else if sizeClass == .regular {
+                    grid
                 } else {
                     // List is lazy: rows, and their icon fetches, exist only on screen.
                     // Plain rows as in the App Store's results, under a count as Feather has.
@@ -53,6 +57,14 @@ struct BrowseView: View {
                 AppDetailView(entryID: route.id)
             }
             .searchable(text: $model.filter.text, prompt: "Apps, developers, bundle ids")
+            .searchFocus($searchFocused)
+            // A task, not onChange: Command-F from another tab sets the request
+            // before this page exists, and a task also runs when the page appears.
+            .task(id: model.focusRequest) {
+                guard model.focusRequest == .search else { return }
+                model.focusRequest = nil
+                searchFocused = true
+            }
             .refreshable { await model.refreshAllSources() }
             .settingsToolbar()
             .toolbar {
@@ -72,6 +84,53 @@ struct BrowseView: View {
                 }
             }
         }
+    }
+}
+
+extension BrowseView {
+    /// A regular-width window (iPad full screen or a wide split) lays the
+    /// results out in columns as the iPad App Store's charts do, instead of one
+    /// row stretched across 1,000 points. LazyVGrid makes only the rows on screen.
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 28, alignment: .top)],
+                      alignment: .leading, spacing: 0) {
+                Section {
+                    ForEach(model.browseResults) { entry in
+                        NavigationLink(value: AppRoute(id: entry.id)) {
+                            AppCell(entry: entry)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text(countText(model.browseResults.count, "App", "Apps"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+        }
+    }
+}
+
+/// A grid cell: the list row with the chart's hairline under it and a pointer
+/// highlight, so the whole cell reads as one target.
+private struct AppCell: View {
+    let entry: SourcedApp
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AppRow(entry: entry)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 10)
+            Divider().padding(.leading, 64)
+        }
+        .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+        .hoverEffect(.highlight)
     }
 }
 
@@ -105,8 +164,11 @@ struct AppRow: View {
     private func detail(_ version: CatalogVersion) -> String {
         var parts = [version.version]
         if let size = version.size { parts.append(Format.size(size)) }
-        // With several sources the same app can be listed twice; the source tells them apart.
-        if model.sources.count > 1 { parts.append(entry.source.name) }
+        // With several sources the same app can be listed twice; the source tells them apart,
+        // unless the line above already fell back to it (AppTesters lists no subtitle or developer).
+        if model.sources.count > 1, entry.app.subtitle != nil || entry.app.developerName != nil {
+            parts.append(entry.source.name)
+        }
         return parts.joined(separator: " \u{00B7} ")
     }
 

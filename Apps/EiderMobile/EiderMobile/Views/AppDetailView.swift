@@ -19,6 +19,10 @@ private struct Detail: View {
     @Environment(MobileModel.self) private var model
     let entry: SourcedApp
     @State private var showsFullDescription = false
+    @State private var showsFullNotes = false
+    /// Screenshots that failed to load are dropped rather than left as empty
+    /// cards (iTorrent's third one on the owner's iPad).
+    @State private var failedScreenshots: Set<URL> = []
 
     private var app: CatalogApp { entry.app }
     private var latest: CatalogVersion? { UpdateChecker.newestVersion(of: app) ?? app.latest }
@@ -28,12 +32,12 @@ private struct Detail: View {
             LazyVStack(alignment: .leading, spacing: 22) {
                 header
                 infoStrip
-                if !app.screenshots.isEmpty { screenshots }
+                if app.screenshots.contains(where: { !failedScreenshots.contains($0) }) { screenshots }
                 if let description = app.description, !description.isEmpty {
                     section("About") {
-                        Text(DisplayText.sanitizedProse(description))
-                            .font(.callout)
-                            .lineLimit(showsFullDescription ? nil : 6)
+                        let about = MarkdownNotes(description, maxBlocks: showsFullDescription ? nil : 3,
+                                                  lineLimit: showsFullDescription ? nil : 6)
+                        about
                         Button(showsFullDescription ? "Less" : "More") { showsFullDescription.toggle() }
                             .font(.callout.weight(.semibold))
                     }
@@ -41,7 +45,12 @@ private struct Detail: View {
                 if let latest, let notes = latest.notes, !notes.isEmpty {
                     section("What's New") {
                         Text("Version \(latest.version)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Text(DisplayText.sanitizedProse(notes)).font(.callout).lineLimit(8)
+                        let whatsNew = MarkdownNotes(notes, maxBlocks: showsFullNotes ? nil : 8)
+                        whatsNew
+                        if whatsNew.isTruncated || showsFullNotes {
+                            Button(showsFullNotes ? "Less" : "More") { showsFullNotes.toggle() }
+                                .font(.callout.weight(.semibold))
+                        }
                     }
                 }
                 information
@@ -194,8 +203,9 @@ private struct Detail: View {
         section("Preview") {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
-                    ForEach(app.screenshots, id: \.self) { url in
-                        RemoteImage(url: url, sourceURL: entry.sourceURL, size: CGSize(width: 196, height: 424), corner: 18, contentMode: .fit)
+                    ForEach(app.screenshots.filter { !failedScreenshots.contains($0) }, id: \.self) { url in
+                        RemoteImage(url: url, sourceURL: entry.sourceURL, size: CGSize(width: 196, height: 424), corner: 18,
+                                    contentMode: .fit, onFailure: { failedScreenshots.insert(url) })
                     }
                 }
             }
@@ -216,7 +226,7 @@ private struct Detail: View {
                         }
                         Text(versionDetail(version)).font(.caption).foregroundStyle(.secondary)
                         if let notes = version.notes, !notes.isEmpty {
-                            Text(DisplayText.sanitizedProse(notes)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                            MarkdownNotes(notes, font: .caption, maxBlocks: 3, lineLimit: 2).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()

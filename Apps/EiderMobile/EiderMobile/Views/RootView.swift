@@ -13,10 +13,10 @@ struct RootView: View {
         // after Update All emptied the list, which reads the same array.
         tabs(updateBadge: model.updateBadgeCount)
             .sheet(item: $model.installRequest) { request in
-                InstallSheet(request: request)
+                InstallSheet(request: request).longFormSheet()
             }
             .sheet(isPresented: $model.showingSettings) {
-                SettingsView()
+                SettingsView().longFormSheet()
             }
             .alert("Eider", isPresented: Binding(
                 get: { model.errorMessage != nil },
@@ -55,20 +55,31 @@ struct RootView: View {
         }
     }
 
-    /// Browse is the search-role tab: on iOS 26 it floats beside the glass tab
-    /// bar and its search field takes the bar's place, as in the system apps.
+    /// On iPhone Browse is the search-role tab: on iOS 26 it floats beside the
+    /// glass tab bar and its search field takes the bar's place, as in the system
+    /// apps. On iPad a search-role tab sat last in the sidebar under the other four,
+    /// and in portrait it showed a second search button beside the page's own
+    /// field (owner's iPad, iOS 27.3), so there Browse is the first, ordinary tab
+    /// and its page keeps the one search field.
     @available(iOS 18, *)
     private func modernTabs(updateBadge: Int) -> some View {
         @Bindable var model = model
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
         return TabView(selection: $model.tab) {
+            if pad {
+                Tab("Browse", systemImage: TabSymbol.browse, value: AppTab.browse) { BrowseView() }
+            }
             Tab("Library", systemImage: TabSymbol.library, value: AppTab.library) { LibraryView() }
             Tab("Updates", systemImage: TabSymbol.updates, value: AppTab.updates) { UpdatesView() }
                 .badge(updateBadge)
             Tab("Sources", systemImage: TabSymbol.sources, value: AppTab.sources) { SourcesView() }
             Tab("Certificates", systemImage: TabSymbol.certificates, value: AppTab.certificates) { CertificatesView() }
-            Tab("Browse", systemImage: "magnifyingglass", value: AppTab.browse, role: .search) { BrowseView() }
+            if !pad {
+                Tab("Browse", systemImage: "magnifyingglass", value: AppTab.browse, role: .search) { BrowseView() }
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarHeader { SidebarHeader() }
     }
 
     /// The Mac sidebar's symbols, so a section looks the same on both. Browse
@@ -102,5 +113,15 @@ struct RootView: View {
         case .install(let url)?: "A link asks Eider to download \(url.absoluteString) into your library."
         case nil: ""
         }
+    }
+}
+
+/// The iPad sidebar's title, as Music and TV name themselves at the top of theirs.
+private struct SidebarHeader: View {
+    var body: some View {
+        Text("Eider")
+            .font(.largeTitle.bold())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }

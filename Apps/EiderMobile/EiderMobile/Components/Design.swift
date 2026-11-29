@@ -1,3 +1,4 @@
+import EiderCore
 import SwiftUI
 
 /// Liquid Glass on iOS 26 and later for the few controls that stay put (Get,
@@ -182,4 +183,145 @@ struct SettingsToolbar: ViewModifier {
 
 extension View {
     func settingsToolbar() -> some View { modifier(SettingsToolbar()) }
+}
+
+/// "iPhone" or "iPad", for copy that names the device Eider runs on. Read from
+/// the model identifier rather than UIDevice, which is main-actor only, because
+/// install errors build their messages off the main actor too.
+enum ThisDevice {
+    static let model: String = {
+        var identifier = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? ""
+        if identifier.isEmpty {
+            var size = 0
+            sysctlbyname("hw.machine", nil, &size, nil, 0)
+            var bytes = [UInt8](repeating: 0, count: size)
+            sysctlbyname("hw.machine", &bytes, &size, nil, 0)
+            identifier = String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return identifier.hasPrefix("iPad") ? "iPad" : "iPhone"
+    }()
+
+    /// "this iPhone", "this iPad".
+    static let this = "this \(model)"
+}
+
+extension Layout {
+    /// Lists stop a little wider than reading pages: rows carry an icon and an action.
+    static let readableListWidth: CGFloat = 760
+}
+
+/// Centres a list or grid at a readable width on a wide window (an iPad in
+/// landscape, or full screen with the sidebar hidden) through the scroll
+/// content margins, so the list keeps scrolling edge to edge and its rows keep
+/// their swipe actions. Below the width the system's own margins stay (nil).
+private struct ReadableScrollContent: ViewModifier {
+    let width: CGFloat
+    @State private var margin: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, margin, for: .scrollContent)
+            .onGeometryChange(for: CGFloat?.self) { proxy in
+                let spare = (proxy.size.width - width) / 2
+                // Only once there is real room: a few points of difference would just
+                // shift the rows away from where the system puts them.
+                return spare > 24 ? spare.rounded() : nil
+            } action: { margin = $0 }
+    }
+}
+
+extension View {
+    /// Install and Settings are long forms: on iPad the default form sheet showed
+    /// about four rows above the Install bar, so they take the taller page size
+    /// (iOS 18). On iPhone a sheet is full height either way.
+    @ViewBuilder func longFormSheet() -> some View {
+        if #available(iOS 18, *) {
+            presentationSizing(.page)
+        } else {
+            self
+        }
+    }
+
+    /// `searchFocused` is iOS 18; before it Command-F only switches to Browse.
+    @ViewBuilder func searchFocus(_ focused: FocusState<Bool>.Binding) -> some View {
+        if #available(iOS 18, *) {
+            searchFocused(focused)
+        } else {
+            self
+        }
+    }
+
+    func readableScrollContent(_ width: CGFloat = Layout.readableListWidth) -> some View {
+        modifier(ReadableScrollContent(width: width))
+    }
+}
+
+/// Release notes and descriptions drawn as their Markdown means them: headings,
+/// bullets and numbered items as blocks, bold, italics, code and links inline.
+/// Sources write "## What's new" and "* Fixed" (iTorrent) as often as plain text.
+struct MarkdownNotes: View {
+    let blocks: [MarkdownBlock]
+    let font: Font
+    /// Shows only the first blocks (a collapsed page section, a list row).
+    let maxBlocks: Int?
+    let lineLimit: Int?
+
+    init(_ text: String, font: Font = .callout, maxBlocks: Int? = nil, lineLimit: Int? = nil) {
+        blocks = MarkdownBlocks.parse(DisplayText.sanitizedProse(text))
+        self.font = font
+        self.maxBlocks = maxBlocks
+        self.lineLimit = lineLimit
+    }
+
+    var isTruncated: Bool { maxBlocks.map { blocks.count > $0 } ?? false }
+
+    var body: some View {
+        let shown = maxBlocks.map { Array(blocks.prefix($0)) } ?? blocks
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { index, block in
+                row(block, first: index == 0)
+            }
+        }
+        .font(font)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func row(_ block: MarkdownBlock, first: Bool) -> some View {
+        switch block {
+        case .heading(_, let text):
+            Text(Self.inline(text)).fontWeight(.semibold).lineLimit(lineLimit)
+                .padding(.top, first ? 0 : 4)
+        case .bullet(let depth, let text):
+            item(marker: depth == 0 ? "\u{2022}" : "\u{25E6}", depth: depth, text: text)
+        case .numbered(let depth, let number, let text):
+            item(marker: number, depth: depth, text: text)
+        case .paragraph(let text):
+            Text(Self.inline(text)).lineLimit(lineLimit)
+        }
+    }
+
+    private func item(marker: String, depth: Int, text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(marker).foregroundStyle(.secondary).monospacedDigit()
+            Text(Self.inline(text)).lineLimit(lineLimit)
+        }
+        .padding(.leading, CGFloat(depth) * 14)
+    }
+
+    /// Inline Markdown only; links keep working only for http and https, since
+    /// a source's notes are not ours and another scheme could open another app.
+    static func inline(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace,
+            failurePolicy: .returnPartiallyParsedIfPossible)
+        guard var styled = try? AttributedString(markdown: text, options: options) else {
+            return AttributedString(text)
+        }
+        for run in styled.runs {
+            guard let link = run.link else { continue }
+            if let scheme = link.scheme?.lowercased(), scheme == "https" || scheme == "http" { continue }
+            styled[run.range].link = nil
+        }
+        return styled
+    }
 }

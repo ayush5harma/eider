@@ -19,5 +19,30 @@ struct EiderMobileApp: App {
                     Task { await model.handle(url) }
                 }
         }
+        // The iPad menu bar and the Command-key overlay; a hardware keyboard on
+        // iPhone gets the same shortcuts.
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Add Source") {
+                    model.tab = .sources
+                    model.focusRequest = .addSource
+                }
+                .keyboardShortcut("n")
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Search Apps") {
+                    model.tab = .browse
+                    model.focusRequest = .search
+                }
+                .keyboardShortcut("f")
+            }
+            CommandGroup(after: .sidebar) {
+                Button("Refresh Sources") {
+                    Task { await model.refreshAllSources() }
+                }
+                .keyboardShortcut("r")
+                .disabled(model.isRefreshing || model.sources.isEmpty)
+            }
+        }
     }
 }

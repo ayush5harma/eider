@@ -7,6 +7,12 @@ enum AppTab: Hashable {
     case browse, library, updates, sources, certificates
 }
 
+/// A field a keyboard shortcut asks to focus (Command-F, Command-N on iPad):
+/// the screen that owns the field takes it and clears the request.
+enum FocusRequest: Hashable {
+    case search, addSource
+}
+
 /// A download in flight, shown on the row or button that started it.
 struct Transfer: Equatable {
     var received: Int64 = 0
@@ -41,6 +47,7 @@ final class MobileModel {
     @ObservationIgnored let pairing: any PairingService
 
     var tab: AppTab = .browse
+    var focusRequest: FocusRequest?
     /// Browse's navigation path, held here so a link can open an app page.
     var browsePath: [AppRoute] = []
     var showingSettings = false

@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The setup for the Pairing (fully local) method, in order:
-/// 1. a pairing file, made once on a computer this iPhone trusts, kept in the Keychain;
+/// 1. a pairing file, made once on a computer the device trusts, kept in the Keychain;
 /// 2. and 3. the free LocalDevVPN app, whose loopback VPN is the only way the
 ///    iPhone's installation service answers Eider's own connection.
 /// "Check Again" asks the service (through the VPN) whether the file is accepted.
@@ -33,12 +33,12 @@ struct PairingSetupSections: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("pairingStatus")
         } header: {
-            Text("Install on this iPhone")
+            Text("Install on \(ThisDevice.this)")
         }
 
         Section {
             SetupStepRow(number: 1, title: "Import a pairing file",
-                         detail: "A pairing file is made once on a computer this iPhone trusts. Choose it here, or copy it into Eider's Documents/Pairing folder from a Mac with devicectl; Eider moves it into the Keychain and deletes the copy.")
+                         detail: "A pairing file is made once on a computer \(ThisDevice.this) trusts. Choose it here, or copy it into Eider's Documents/Pairing folder from a Mac with devicectl; Eider moves it into the Keychain and deletes the copy.")
             if model.hasPairingFile {
                 LabeledContent("Pairing File") {
                     Text(model.pairingHost.map(PairingHost.shortened) ?? "Stored")
@@ -66,7 +66,7 @@ struct PairingSetupSections: View {
             }
 
             SetupStepRow(number: 2, title: "Get LocalDevVPN",
-                         detail: "A free app that loops this iPhone's traffic back to itself. It sends nothing anywhere else.")
+                         detail: "A free app that loops \(ThisDevice.this)'s traffic back to itself. It sends nothing anywhere else.")
             Button("Get LocalDevVPN", systemImage: "arrow.down.app") {
                 Task { await model.openLocalDevVPNStore() }
             }
@@ -81,7 +81,7 @@ struct PairingSetupSections: View {
         } header: {
             Text("Setup")
         } footer: {
-            Text("A pairing file grants full access to this iPhone, so keep it private. Eider keeps it in the Keychain on this device only and never as a file.")
+            Text("A pairing file grants full access to \(ThisDevice.this), so keep it private. Eider keeps it in the Keychain on this device only and never as a file.")
         }
 
         Section {
@@ -135,7 +135,7 @@ struct PairingSetupSections: View {
 
     private var statusDetail: String {
         guard model.hasPairingFile else {
-            return "Eider needs a pairing file to install through this iPhone's own installation service."
+            return "Eider needs a pairing file to install through \(ThisDevice.this)'s own installation service."
         }
         switch model.pairingReadiness {
         case .ready?: return "Eider can install signed apps through the pairing file."

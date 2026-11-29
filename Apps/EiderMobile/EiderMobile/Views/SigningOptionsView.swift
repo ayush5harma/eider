@@ -137,7 +137,7 @@ struct SigningSectionEditor: View {
             }
             .accessibilityIdentifier("signing.installMethod")
         } footer: {
-            Text("How the signed app reaches iOS. Set it up in Settings > Install on this iPhone.")
+            Text("How the signed app reaches iOS. Set it up in Settings > Install on \(ThisDevice.this).")
         }
         Section {
             Toggle("Delete IPA After Install", isOn: $preferences.deleteIPAAfterInstall)

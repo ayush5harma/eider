@@ -29,6 +29,7 @@ struct LibraryView: View {
                     list
                 }
             }
+            .readableScrollContent()
             .navigationTitle("Library")
             .settingsToolbar()
             .toolbar {

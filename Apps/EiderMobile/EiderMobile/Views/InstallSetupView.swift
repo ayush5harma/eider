@@ -32,12 +32,12 @@ private struct ManifestSetupSections: View {
             }
             .padding(.vertical, 2)
         } header: {
-            Text("Install on this iPhone")
+            Text("Install on \(ThisDevice.this)")
         }
 
         Section {
             step(1, "Add your manifest server",
-                 detail: "iOS only takes an install whose manifest comes from another computer; the app itself still comes from this iPhone. Paste your manifest server's address, like https://<computer>/eider/manifest/<secret>.plist.")
+                 detail: "iOS only takes an install whose manifest comes from another computer; the app itself still comes from \(ThisDevice.this). Paste your manifest server's address, like https://<computer>/eider/manifest/<secret>.plist.")
             ManifestServerRow()
             if needsCertificateSteps {
                 step(2, model.installReadiness == .certificateOutdated
@@ -50,8 +50,10 @@ private struct ManifestSetupSections: View {
                     SettingsLink.open(SettingsLink.downloadedProfile, purpose: "downloaded profile")
                 }
                 step(3, "Trust it for local installs",
-                     detail: "Settings > General > About > Certificate Trust Settings, then turn on \"\(Self.certificateName)\".")
-                Button("Open Certificate Trust Settings", systemImage: "checkmark.shield") {
+                     detail: "In Settings, go to General > About > Certificate Trust Settings and turn on \"\(Self.certificateName)\". iOS does not let an app open that page itself, so Settings opens where you left it.")
+                // Renamed from "Open Certificate Trust Settings": on iOS 27.3 the link landed on
+                // the last Settings page (VPN & Device Management on the owner's iPad), not the trust page.
+                Button("Open Settings", systemImage: "gear") {
                     SettingsLink.open(SettingsLink.certificateTrust, purpose: "certificate trust")
                 }
             }
@@ -83,7 +85,7 @@ private struct ManifestSetupSections: View {
     private var setupFooter: String {
         var text = "The manifest server's address holds a secret, so Eider keeps it in the Keychain and shows it masked."
         guard needsCertificateSteps else { return text }
-        text += " The certificate can only vouch for this iPhone's own and private network addresses, so it cannot be used for any public site. Its private key never leaves this device's Keychain."
+        text += " The certificate can only vouch for \(ThisDevice.this)'s own and private network addresses, so it cannot be used for any public site. Its private key never leaves this device's Keychain."
         if model.installReadiness == .certificateOutdated {
             text += " The old \"\(Self.certificateName)\" profile is no longer used; remove it in Settings > General > VPN & Device Management."
         }
@@ -122,16 +124,16 @@ private struct ManifestSetupSections: View {
         switch model.installReadiness {
         case .ready?: "Eider can install signed apps on this device."
         case .needsManifestServer?:
-            "iOS refuses an install manifest served by this iPhone itself. Add the manifest server on your computer in step 1."
+            "iOS refuses an install manifest served by \(ThisDevice.this) itself. Add the manifest server on your computer in step 1."
         case .manifestServerUnreachable?:
-            "Eider could not get an answer from \(model.manifestServer.map(ManifestServerAddress.masked) ?? "the manifest server"). Check that it is running, that this iPhone is on its network, and that its certificate is trusted here."
+            "Eider could not get an answer from \(model.manifestServer.map(ManifestServerAddress.masked) ?? "the manifest server"). Check that it is running, that \(ThisDevice.this) is on its network, and that its certificate is trusted here."
         case .needsTrust?: "Install Eider's certificate and turn on full trust for it."
         case .notSetUp?: "A one-time setup lets Eider install apps on this device."
         case .certificateOutdated?:
-            "iOS only takes installs served from this iPhone's Wi-Fi address, which the certificate you installed earlier does not cover. Install the new one and trust it."
+            "iOS only takes installs served from \(ThisDevice.this)'s Wi-Fi address, which the certificate you installed earlier does not cover. Install the new one and trust it."
         case .needsWiFi?: InstallReadiness.wifiMessage
         case .unreachable?:
-            "Eider could not reach its own server on this iPhone. Turn on Local Network for Eider in Settings > Privacy & Security > Local Network, then check again."
+            "Eider could not reach its own server on \(ThisDevice.this). Turn on Local Network for Eider in Settings > Privacy & Security > Local Network, then check again."
         case nil: "Eider has not checked yet."
         }
     }
@@ -183,8 +185,8 @@ struct InstallSetupSections: View {
             Text("Install Method")
         } footer: {
             Text(model.installMethod == .manifestServer
-                 ? "Needs a manifest server on another computer, and Eider's certificate trusted on this iPhone."
-                 : "Installs through this iPhone's own installation service over a loopback VPN, with a pairing file. No manifest server and no Wi-Fi needed.")
+                 ? "Needs a manifest server on another computer, and Eider's certificate trusted on \(ThisDevice.this)."
+                 : "Installs through \(ThisDevice.this)'s own installation service over a loopback VPN, with a pairing file. No manifest server and no Wi-Fi needed.")
         }
         // Switching method is the moment the answer for the new one is unknown.
         .onChange(of: model.installMethod) { Task { await model.checkInstallSetup() } }
