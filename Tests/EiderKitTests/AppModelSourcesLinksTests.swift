@@ -149,33 +149,67 @@ final class AppModelSourcesLinksTests: XCTestCase {
         XCTAssertEqual(AppSettings.load(from: paths), AppSettings())
     }
 
+    /// One release as GitHub's release list gives it.
+    private func release(_ tag: String, prerelease: Bool = true, draft: Bool = false,
+                         url: String? = nil) -> String {
+        let link = url ?? "https://github.com/ayush5harma/eider/releases/tag/\(tag)"
+        return #"{"tag_name":"\#(tag)","html_url":"\#(link)","prerelease":\#(prerelease),"draft":\#(draft)}"#
+    }
+
     func testTheUpdateCheckAsksOnceAndReportsNewerOrCurrent() async throws {
         let calls = FakeFetch()
-        func check(_ json: String, current: String = "0.1.0") async -> ReleaseCheckState {
-            calls.set(ReleaseCheck.latestReleaseURL, json: json)
+        func check(_ releases: [String], current: String = "0.1.0") async -> ReleaseCheckState {
+            calls.set(ReleaseCheck.releasesURL, json: "[" + releases.joined(separator: ",") + "]")
             return await ReleaseCheck(fetch: calls.fetch, current: current).run()
         }
-        let newer = await check(#"{"tag_name":"v0.2.0","html_url":"https://github.com/ayush5harma/eider/releases/tag/v0.2.0"}"#)
+        let newer = await check([release("v0.2.0")])
         XCTAssertEqual(newer, .newer(version: "0.2.0", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.2.0")!))
-        let same = await check(#"{"tag_name":"v0.1.0","html_url":"https://github.com/ayush5harma/eider/releases/tag/v0.1.0"}"#)
+        let same = await check([release("v0.1.0")])
         XCTAssertEqual(same, .upToDate(current: "0.1.0"))
-        let elsewhere = await check(#"{"tag_name":"v9.0.0","html_url":"https://evil.example.com/x"}"#)
+        let elsewhere = await check([release("v9.0.0", url: "https://evil.example.com/x")])
         guard case .failed = elsewhere else { return XCTFail("a link off GitHub must be refused, got \(elsewhere)") }
-        let garbage = await check("<html>")
+        let garbage = await check(["<html>"])
         guard case .failed = garbage else { return XCTFail("expected a failure, got \(garbage)") }
-        XCTAssertEqual(calls.count(ReleaseCheck.latestReleaseURL), 4, "one request per check")
+        XCTAssertEqual(calls.count(ReleaseCheck.releasesURL), 4, "one request per check")
+    }
+
+    /// Every Eider release so far is a GitHub pre-release, which `releases/latest`
+    /// never returns: 0.1.13 was told it was up to date with 0.1.14 out.
+    func testTheUpdateCheckOffersPreReleasesAndTheHighestVersion() async throws {
+        let calls = FakeFetch()
+        func check(_ releases: [String], current: String) async -> ReleaseCheckState {
+            calls.set(ReleaseCheck.releasesURL, json: "[" + releases.joined(separator: ",") + "]")
+            return await ReleaseCheck(fetch: calls.fetch, current: current).run()
+        }
+        let preRelease = await check([release("v0.1.14"), release("v0.1.13")], current: "0.1.13")
+        XCTAssertEqual(preRelease, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!))
+
+        // The list is ordered by creation date, not version, and holds other tags
+        // (the idevice library's) that are not app versions.
+        let mixed = await check([release("idevice-c8fff6d-2"), release("v0.1.9"), release("v0.1.14", prerelease: false),
+                                 release("v0.1.10")], current: "0.1.13")
+        XCTAssertEqual(mixed, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!))
+
+        let draftOnly = await check([release("v0.2.0", draft: true), release("v0.1.13")], current: "0.1.13")
+        XCTAssertEqual(draftOnly, .upToDate(current: "0.1.13"), "a draft is not published")
+
+        let none = await check([], current: "0.1.13")
+        XCTAssertEqual(none, .upToDate(current: "0.1.13"))
+
+        let ahead = await check([release("v0.1.13")], current: "0.1.14")
+        XCTAssertEqual(ahead, .upToDate(current: "0.1.14"), "a build newer than every release is current")
     }
 
     func testChooseCheckForUpdatesSetsTheStateAndNoCheckHappensAtStartup() async throws {
         let calls = FakeFetch()
-        calls.set(ReleaseCheck.latestReleaseURL, json: #"{"tag_name":"v0.1.0","html_url":"https://github.com/ayush5harma/eider/releases/tag/v0.1.0"}"#)
+        calls.set(ReleaseCheck.releasesURL, json: "[" + release("v0.1.0") + "]")
         let (model, _) = try F.liveModel(fetch: FakeFetch(), release: ReleaseCheck(fetch: calls.fetch))
         await model.reload()
-        XCTAssertEqual(calls.count(ReleaseCheck.latestReleaseURL), 0)
+        XCTAssertEqual(calls.count(ReleaseCheck.releasesURL), 0)
         XCTAssertEqual(model.releaseCheck, .idle)
 
         await model.checkForUpdates()
         XCTAssertEqual(model.releaseCheck, .upToDate(current: EiderVersion.current))
-        XCTAssertEqual(calls.count(ReleaseCheck.latestReleaseURL), 1)
+        XCTAssertEqual(calls.count(ReleaseCheck.releasesURL), 1)
     }
 }
