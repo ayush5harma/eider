@@ -44,6 +44,7 @@ struct CertificatesView: View {
                     }
                 }
             }
+            .readableScrollContent()
             .navigationTitle("Certificates")
             .navigationDestination(for: UUID.self) { id in
                 CertificateDetailView(id: id)

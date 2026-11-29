@@ -56,6 +56,7 @@ struct SourcesView: View {
                     }
                 }
             }
+            .readableScrollContent()
             .navigationTitle("Sources")
             .navigationDestination(for: URL.self) { url in
                 SourceDetailView(sourceURL: url)
@@ -119,6 +120,7 @@ struct SourcesView: View {
 /// reach however long the list gets: field, Paste and Add merge as one cluster.
 private struct AddSourceBar: View {
     @Environment(MobileModel.self) private var model
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -131,6 +133,12 @@ private struct AddSourceBar: View {
                 .autocorrectionDisabled()
                 .submitLabel(.go)
                 .onSubmit { Task { await model.addSourceFromText() } }
+                .focused($fieldFocused)
+                .task(id: model.focusRequest) {
+                    guard model.focusRequest == .addSource else { return }
+                    model.focusRequest = nil
+                    fieldFocused = true
+                }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .floatingSurface()
