@@ -179,10 +179,10 @@ struct ReleaseCheckSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             switch model.releaseCheck {
             case .idle: EmptyView()
-            case .checking: ProgressView("Asking GitHub for the latest release...")
+            case .checking: ProgressView("Asking GitHub for the newest release...")
             case .upToDate(let current):
                 Text("Eider is up to date").font(.title3.bold())
-                Text("You have version \(current), the latest release.")
+                Text("You have version \(current), the newest release.")
             case .newer(let version, let url):
                 Text("Eider \(version) is available").font(.title3.bold())
                 Link("Open the release page", destination: url)
