@@ -206,9 +206,9 @@ enum InstallJobError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noPairingFile: "Import a pairing file in Settings > Install on this iPhone, then install again."
+        case .noPairingFile: "Import a pairing file in Settings > Install on \(ThisDevice.this), then install again."
         case .notHandedOver: "iOS did not fetch the app. If you tapped Cancel in the alert, install again."
-        case .noManifestServer: "Add your manifest server in Settings > Install on this iPhone, then install again."
+        case .noManifestServer: "Add your manifest server in Settings > Install on \(ThisDevice.this), then install again."
         }
     }
 }
