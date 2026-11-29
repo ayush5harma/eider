@@ -206,27 +206,33 @@ enum ThisDevice {
 }
 
 extension Layout {
-    /// Lists stop a little wider than reading pages: rows carry an icon and an action.
-    static let readableListWidth: CGFloat = 760
+    /// The width a list may take before it is padded: its inset-grouped
+    /// sections keep about 70 pt of their own margin on each side at these
+    /// widths, so this leaves rows about 760 pt wide (measured on the owner's
+    /// iPad), a little wider than reading pages since rows carry an icon and
+    /// an action.
+    static let readableListWidth: CGFloat = 900
 }
 
-/// Centres a list or grid at a readable width on a wide window (an iPad in
-/// landscape, or full screen with the sidebar hidden) through the scroll
-/// content margins, so the list keeps scrolling edge to edge and its rows keep
-/// their swipe actions. Below the width the system's own margins stay (nil).
+/// Centres a list at a readable width on a wide window (an iPad in landscape,
+/// or full screen) by widening the safe area on both sides, so the list keeps
+/// scrolling edge to edge and its rows keep their swipe actions. Measured from
+/// the view's own width, which already excludes the iPad's floating sidebar:
+/// scroll content margins instead counted from under the sidebar and left the
+/// list against it with 156 pt spare on the right (owner's iPad, landscape,
+/// 2026-11-29).
 private struct ReadableScrollContent: ViewModifier {
     let width: CGFloat
-    @State private var margin: CGFloat?
+    @State private var spare: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .contentMargins(.horizontal, margin, for: .scrollContent)
-            .onGeometryChange(for: CGFloat?.self) { proxy in
-                let spare = (proxy.size.width - width) / 2
-                // Only once there is real room: a few points of difference would just
-                // shift the rows away from where the system puts them.
-                return spare > 24 ? spare.rounded() : nil
-            } action: { margin = $0 }
+            .safeAreaPadding(.horizontal, spare)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                let extra = (proxy.size.width - width) / 2
+                // Only once there is real room: a few points would just shift the rows.
+                return extra > 24 ? extra.rounded() : 0
+            } action: { spare = $0 }
     }
 }
 
