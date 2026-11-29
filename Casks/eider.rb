@@ -1,6 +1,6 @@
 cask "eider" do
-  version "0.1.14"
-  sha256 "0844c5436036fcd8e9736841560ac8183f7c22820c46417458cd27a79ada39a8"
+  version "0.1.15"
+  sha256 "a1f54734f7829d52ac6ab63cb6b8d3889dbdea7c9493a06f7cd586d6e7786bb9"
 
   url "https://github.com/ayush5harma/eider/releases/download/v#{version}/Eider-#{version}.zip"
   name "Eider"
