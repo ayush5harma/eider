@@ -33,6 +33,7 @@ struct UpdatesView: View {
                     }
                 }
             }
+            .readableScrollContent()
             .navigationTitle("Updates")
             .refreshable { await model.refreshAllSources() }
             .settingsToolbar()
@@ -81,7 +82,7 @@ private struct UpdateRow: View {
                 StepList(job: job).font(.caption)
             }
             if let notes = offer.version.notes, !notes.isEmpty {
-                Text(DisplayText.sanitizedProse(notes)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                MarkdownNotes(notes, font: .caption, maxBlocks: 3, lineLimit: 1).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)

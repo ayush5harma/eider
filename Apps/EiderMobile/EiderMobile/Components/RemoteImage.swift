@@ -12,6 +12,9 @@ struct RemoteImage: View {
     var corner: CGFloat = 10
     var fallback: String = ""
     var contentMode: ContentMode = .fill
+    /// Called when the fetch or decode failed (not when it was cancelled), so a
+    /// gallery can drop the image instead of showing an empty card.
+    var onFailure: (() -> Void)?
 
     @Environment(\.displayScale) private var displayScale
     @State private var loaded: Loaded?
@@ -43,9 +46,16 @@ struct RemoteImage: View {
                 .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityHidden(true)
         .task(id: request) {
-            guard let request, ImagePipeline.shared.cachedImage(for: request) == nil else { return }
+            // No request means the address failed URLPolicy: as good as a failed fetch.
+            guard let request else { onFailure?(); return }
+            guard ImagePipeline.shared.cachedImage(for: request) == nil else { return }
             let fetched = await ImagePipeline.shared.image(for: request)
-            if let fetched, !Task.isCancelled { loaded = Loaded(request: request, image: fetched) }
+            guard !Task.isCancelled else { return }
+            if let fetched {
+                loaded = Loaded(request: request, image: fetched)
+            } else {
+                onFailure?()
+            }
         }
     }
 }
