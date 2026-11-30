@@ -295,6 +295,51 @@ final class AppStoreModelTests: XCTestCase {
         XCTAssertNil(replacing)
     }
 
+    /// Reported from 0.1.17: after Install the page kept offering Install, so
+    /// the app was installed a second time a minute later.
+    func testThePageFollowsAnAppFromFetchedThroughInstallingToInstalled() async throws {
+        let bridge = FakeBridge()
+        bridge.signedIn.value = true
+        bridge.answers.value = [[ipa(102, "com.tinyspeck.chatlyio-26.11.30.ipa")]]
+        let store = model(bridge)
+        let mayFinish = Box(false)
+        let done = installedSlack("26.11.30")
+        let holder = Box<StubBackend?>(nil)
+        let backend = StubBackend { _, _, _ in
+            while !mayFinish.value { try await Task.sleep(for: .milliseconds(5)) }
+            holder.value?.setInstalled([done])
+            return done
+        }
+        holder.value = backend
+        let app = AppModel(paths: EiderPaths(home: home), backend: backend, appStore: store)
+        await store.refreshAccount()
+        app.selection = .appStore
+        XCTAssertEqual(app.storeStatus(of: slack), .notInstalled)
+
+        store.request(slack)
+        await wait("install offered") { app.pendingInstall != nil }
+        app.confirmPendingInstall()
+        XCTAssertEqual(app.selection, .appStore, "the page shows the install itself; no jump to Activity")
+        await wait("installing is shown") { if case .installing = app.storeStatus(of: slack) { return true } else { return false } }
+
+        mayFinish.value = true
+        await wait("installed is shown") { app.storeStatus(of: slack) == .installed(version: "26.11.30") }
+    }
+
+    func testAnInstallThatFailedIsSaidOnThePage() async throws {
+        let bridge = FakeBridge()
+        bridge.signedIn.value = true
+        bridge.answers.value = [[ipa(102, "com.tinyspeck.chatlyio-26.11.30.ipa")]]
+        let store = model(bridge)
+        let backend = StubBackend { _, _, _ in throw OperationFailure(code: "install.encrypted", message: "The app is still encrypted.") }
+        let app = AppModel(paths: EiderPaths(home: home), backend: backend, appStore: store)
+        await store.refreshAccount()
+        store.request(slack)
+        await wait("install offered") { app.pendingInstall != nil }
+        app.confirmPendingInstall()
+        await wait("the failure is shown") { app.storeStatus(of: slack) == .installFailed("The app is still encrypted.") }
+    }
+
     func testASecondAppWaitsItsTurnAndCanBeTakenOutOfTheQueue() async {
         let bridge = FakeBridge()
         bridge.signedIn.value = true

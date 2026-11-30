@@ -32,6 +32,9 @@ extension AppModel {
         pendingInstall = nil
         rememberInstallOptions(pending.draft.remembered)
         activity.start(pending.request, options: pending.draft.options())
+        // An app from the App Store section installs under the eyes of the
+        // page that fetched it, which shows the progress and then Open.
+        if case .storeIPA = pending.request, selection == .appStore { return }
         selection = .activity
     }
 
