@@ -35,6 +35,8 @@ public struct TelegramSignInState: Equatable, Sendable {
 }
 
 public enum StoreRequestState: Equatable, Sendable {
+    /// Behind another request: the bot answers in one chat, one app at a time.
+    case queued
     case sending
     /// In the bot's queue, with the newest thing it said.
     case waiting(String?)
@@ -44,7 +46,7 @@ public enum StoreRequestState: Equatable, Sendable {
 
     public var isRunning: Bool {
         switch self {
-        case .sending, .waiting, .downloading: return true
+        case .queued, .sending, .waiting, .downloading: return true
         case .finished, .failed: return false
         }
     }
@@ -65,8 +67,14 @@ public final class AppStoreModel {
     public internal(set) var signIn: TelegramSignInState?
     public internal(set) var requests: [Int64: StoreRequestState] = [:]
 
-    /// Called with each fetched IPA; the app offers to install it.
-    @ObservationIgnored public var onFetched: ((FetchedIPA) -> Void)?
+    /// The listings last read for installed App Store apps, for Updates.
+    public internal(set) var saved = StoreListingCache()
+
+    /// Called with each fetched IPA and its listing; `replacing` is the installed
+    /// app an update was asked for, nil for a new install.
+    @ObservationIgnored public var onFetched: ((FetchedIPA, StoreListing, _ replacing: String?) -> Void)?
+    /// Called when a request made as an update fails, with the reason.
+    @ObservationIgnored public var onUpdateFailed: ((StoreListing, String) -> Void)?
     /// How long typing waits for the next key before a search runs. Tests set it to zero.
     @ObservationIgnored public var searchDebounce = Duration.milliseconds(350)
     /// Asked on every account refresh, so installing tdl by hand and choosing
@@ -84,6 +92,12 @@ public final class AppStoreModel {
     @ObservationIgnored private var searchGeneration = 0
     @ObservationIgnored private var accountGeneration = 0
     @ObservationIgnored private var requestTasks: [Int64: Task<Void, Never>] = [:]
+    /// Requests waiting their turn, oldest first.
+    @ObservationIgnored private var queue: [StoreListing] = []
+    /// Requests made as updates: listing id to the installed app's bundle id.
+    @ObservationIgnored private var updating: [Int64: String] = [:]
+    @ObservationIgnored private let lookup: StoreUpdateChecker.Lookup
+    @ObservationIgnored private let listingsFile: URL
     /// Test hooks for the bot's pace.
     @ObservationIgnored var configureBot: (inout DecryptBot) -> Void = { _ in }
 
@@ -95,9 +109,13 @@ public final class AppStoreModel {
         paths: EiderPaths,
         countryCode: String = StoreSearch.defaultCountryCode(),
         search: (@Sendable (String, String) async throws -> [StoreListing])? = nil,
+        lookup: StoreUpdateChecker.Lookup? = nil,
         bridge: (@Sendable () -> (any TelegramBridge)?)? = nil,
         installer: (@Sendable () async throws -> any TelegramBridge)? = nil
     ) {
+        self.lookup = lookup ?? { try await StoreSearch().lookup(id: $0, countryCode: $1) }
+        self.listingsFile = paths.telegram.appendingPathComponent("listings.json")
+        self.saved = StoreListingCache.load(from: listingsFile)
         self.downloadsDirectory = paths.telegram.appendingPathComponent("IPAs", isDirectory: true)
         self.countryCode = countryCode
         self.searcher = search ?? { try await StoreSearch().search($0, countryCode: $1, limit: AppStoreModel.searchLimit) }
@@ -260,6 +278,8 @@ public final class AppStoreModel {
 
     public func signOut() async {
         guard let bridge, account == .signedIn else { return }
+        for listing in queue { requests[listing.id] = nil; updating[listing.id] = nil }
+        queue.removeAll()
         for task in requestTasks.values { task.cancel() }
         do {
             try await bridge.signOut()
@@ -271,20 +291,44 @@ public final class AppStoreModel {
 
     // MARK: Get
 
-    /// Whether Get can start for `listing`: free, Telegram signed in, and no
-    /// request running. One request at a time: the bot answers in one chat,
-    /// and tdl's store takes one process.
+    /// Whether Get can start for `listing`: free, Telegram signed in, and not
+    /// already asked for. A second app waits its turn behind the first.
     public func canRequest(_ listing: StoreListing) -> Bool {
-        listing.isFree && account == .signedIn && !requests.values.contains(where: \.isRunning)
-    }
-
-    /// The app another request is running for, if any.
-    public var busyWith: Int64? {
-        requests.first { $0.value.isRunning }?.key
+        listing.isFree && account == .signedIn && requests[listing.id]?.isRunning != true
     }
 
     public func request(_ listing: StoreListing) {
-        guard canRequest(listing), let bridge else { return }
+        guard canRequest(listing) else { return }
+        if requestTasks.isEmpty {
+            start(listing)
+        } else {
+            requests[listing.id] = .queued
+            queue.append(listing)
+        }
+    }
+
+    /// Get, for an installed app's update: the fetched IPA replaces `bundleID`.
+    public func requestUpdate(_ listing: StoreListing, replacing bundleID: String) {
+        guard canRequest(listing) else { return }
+        updating[listing.id] = bundleID
+        request(listing)
+    }
+
+    /// Where the update of the installed app `bundleID` stands, nil when none was asked for.
+    public func updateState(replacing bundleID: String) -> StoreRequestState? {
+        updating.first { $0.value == bundleID }.flatMap { requests[$0.key] }
+    }
+
+    public func cancelUpdate(replacing bundleID: String) {
+        guard let id = updating.first(where: { $0.value == bundleID })?.key else { return }
+        cancel(id)
+    }
+
+    private func start(_ listing: StoreListing) {
+        guard let bridge else {
+            finish(listing, .failed(AppStoreText.telegram(.signedOut)))
+            return
+        }
         requests[listing.id] = .sending
         var bot = DecryptBot(bridge: bridge)
         configureBot(&bot)
@@ -301,13 +345,14 @@ public final class AppStoreModel {
                 outcome = Task.isCancelled ? nil : AppStoreText.message(for: error).map(StoreRequestState.failed)
                 if let self, case TelegramError.signedOut = error { await self.refreshAccount() }
             }
-            self?.finish(listing.id, outcome)
+            self?.requestTasks[listing.id] = nil
+            self?.finish(listing, outcome)
         }
     }
 
     private func apply(_ progress: DecryptProgress, to id: Int64) {
         // A late tick after the finish must not turn a finished app back into a request.
-        guard requests[id]?.isRunning == true else { return }
+        guard requests[id]?.isRunning == true, requests[id] != .queued else { return }
         switch progress {
         case .sending: requests[id] = .sending
         case .waiting(let words): requests[id] = .waiting(words)
@@ -315,20 +360,77 @@ public final class AppStoreModel {
         }
     }
 
-    private func finish(_ id: Int64, _ outcome: StoreRequestState?) {
-        requestTasks[id] = nil
-        requests[id] = outcome
-        if case .finished(let fetched) = outcome { onFetched?(fetched) }
+    private func finish(_ listing: StoreListing, _ outcome: StoreRequestState?) {
+        let replacing = updating.removeValue(forKey: listing.id)
+        requests[listing.id] = outcome
+        switch outcome {
+        case .finished(let fetched):
+            // An update goes straight on to its install: its row is the Updates row.
+            if replacing != nil { requests[listing.id] = nil }
+            onFetched?(fetched, listing, replacing)
+        case .failed(let reason) where replacing != nil:
+            requests[listing.id] = nil
+            onUpdateFailed?(listing, reason)
+        default:
+            break
+        }
+        if requestTasks.isEmpty, !queue.isEmpty { start(queue.removeFirst()) }
     }
 
     public func cancelRequest(_ listing: StoreListing) {
-        requestTasks[listing.id]?.cancel()
+        cancel(listing.id)
+    }
+
+    private func cancel(_ id: Int64) {
+        if let waiting = queue.firstIndex(where: { $0.id == id }) {
+            queue.remove(at: waiting)
+            updating[id] = nil
+            requests[id] = nil
+        } else {
+            requestTasks[id]?.cancel()
+        }
     }
 
     /// Clears a failed or finished row so Get is offered again.
     public func dismissRequest(_ listing: StoreListing) {
         if requests[listing.id]?.isRunning == true { return }
         requests[listing.id] = nil
+    }
+
+    // MARK: Updates
+
+    /// How old the saved listings may get before the launch check reads them again.
+    public static let staleListingAge: TimeInterval = 6 * 3600
+
+    /// Offers for installed App Store apps, from the saved listings. No network.
+    public func offers(installed: [InstalledApp]) -> [AvailableUpdate] {
+        StoreUpdateChecker.offers(installed: installed, listings: saved.listings)
+    }
+
+    public func hasStoreApps(_ installed: [InstalledApp]) -> Bool {
+        installed.contains { StoreOrigin.isStore($0.origin?.sourceURL) }
+    }
+
+    public func listingsAreStale(for installed: [InstalledApp], now: Date = Date()) -> Bool {
+        guard hasStoreApps(installed) else { return false }
+        // An app installed since the last check has no listing saved yet.
+        let unread = installed.contains { StoreOrigin.isStore($0.origin?.sourceURL) && saved.listings[$0.bundleID] == nil }
+        guard !unread, let checkedAt = saved.checkedAt else { return true }
+        return now.timeIntervalSince(checkedAt) > Self.staleListingAge
+    }
+
+    /// Reads Apple's current listing of every installed App Store app and saves them.
+    public func refreshListings(for installed: [InstalledApp], now: Date = Date()) async {
+        guard hasStoreApps(installed) else {
+            if !saved.listings.isEmpty {
+                saved = StoreListingCache()
+                saved.save(to: listingsFile)
+            }
+            return
+        }
+        let fresh = await StoreUpdateChecker.refresh(installed: installed, saved: saved.listings, lookup: lookup)
+        saved = StoreListingCache(listings: fresh, checkedAt: now)
+        saved.save(to: listingsFile)
     }
 }
 

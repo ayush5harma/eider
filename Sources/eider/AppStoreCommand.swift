@@ -172,12 +172,16 @@ struct AppStoreGetCommand: AsyncParsableCommand {
     @Option(name: .customLong("output"), help: "Save into this folder (default: Eider's own Telegram folder).")
     var output: String?
 
+    @Flag(help: "Install the fetched app with the default options, and track it in Updates.")
+    var install = false
+
     @OptionGroup var storefront: StorefrontOption
     @OptionGroup var common: CommonOptions
 
     private struct Payload: Encodable {
         let bundleID: String
         let file: String
+        let app: InstalledApp?
     }
 
     func run() async throws {
@@ -197,8 +201,17 @@ struct AppStoreGetCommand: AsyncParsableCommand {
                 case .downloading: break
                 }
             }
-            out.result(Payload(bundleID: listing.bundleID, file: fetched.ipa.path),
-                       text: "Saved \(fetched.ipa.path)\nInstall it with: eider install \"\(fetched.ipa.path)\"")
+            guard install else {
+                out.result(Payload(bundleID: listing.bundleID, file: fetched.ipa.path, app: nil),
+                           text: "Saved \(fetched.ipa.path)\nInstall it with: eider install \"\(fetched.ipa.path)\"")
+                return
+            }
+            // The listing's address is recorded as where the app came from, as the Mac app does.
+            var options = InstallOptions()
+            options.sourceURL = listing.requestURL
+            options.origin = StoreOrigin.origin(for: listing)
+            let app = try await AppOperations().install(localIPA: fetched.ipa, options: options, onEvent: out.progressHandler())
+            out.result(Payload(bundleID: listing.bundleID, file: fetched.ipa.path, app: app), text: "Installed \(app.path.path)")
         }
     }
 }

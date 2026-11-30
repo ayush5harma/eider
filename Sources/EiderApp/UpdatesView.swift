@@ -148,8 +148,32 @@ private struct UpdateRow: View {
         return parts.joined(separator: " · ")
     }
 
+    /// What the bot is doing for an App Store update, before its install starts.
+    private func botStatus(_ state: StoreRequestState) -> String {
+        switch state {
+        case .queued: return "Waiting for the app ahead of it"
+        case .sending: return "Asking the bot"
+        case .waiting(let words): return words ?? "Waiting for the bot"
+        case .downloading(let fraction): return "Downloading \(Int((fraction * 100).rounded()))%"
+        case .finished, .failed: return ""
+        }
+    }
+
     @ViewBuilder private var action: some View {
-        if let item = model.updateActivity(for: update.installed.bundleID) {
+        if let state = model.appStore.updateState(replacing: update.installed.bundleID) {
+            Button { model.appStore.cancelUpdate(replacing: update.installed.bundleID) } label: {
+                if state == .queued {
+                    Text("Waiting").font(.callout).foregroundStyle(.secondary)
+                } else if case .downloading(let fraction) = state {
+                    ProgressRing(fraction: fraction, indeterminate: fraction < 0.01)
+                } else {
+                    ProgressRing(fraction: 0, indeterminate: true)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel updating \(name)")
+            .help(botStatus(state))
+        } else if let item = model.updateActivity(for: update.installed.bundleID) {
             Button { model.activity.cancel(item.id) } label: {
                 if item.state == .queued {
                     Text("Waiting").font(.callout).foregroundStyle(.secondary)

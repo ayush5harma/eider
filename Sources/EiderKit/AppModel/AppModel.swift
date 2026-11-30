@@ -93,9 +93,11 @@ public final class AppModel {
         reload = { [weak self] in Task { await self?.reload() } }
         // A fetched IPA goes to the same options sheet as any other install;
         // nothing installs until the person confirms there.
-        self.appStore.onFetched = { [weak self] fetched in
-            guard let self, self.pendingInstall == nil else { return }
-            self.requestInstall(.localIPA(fetched.ipa))
+        self.appStore.onFetched = { [weak self] fetched, listing, replacing in
+            self?.handleFetched(fetched, listing: listing, replacing: replacing)
+        }
+        self.appStore.onUpdateFailed = { [weak self] listing, reason in
+            self?.errorMessage = "\(listing.name) could not be updated. \(reason)"
         }
     }
 
@@ -115,11 +117,14 @@ public final class AppModel {
             installedByBundleID = Dictionary(
                 loadedInstalled.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
             sources = try await backend.sources()
-            lastUpdateCheck = sources.map(\.fetchedAt).max()
+            let storeOffers = appStore.offers(installed: loadedInstalled)
+            lastUpdateCheck = (sources.map(\.fetchedAt) + [appStore.saved.checkedAt].compactMap { $0 }).max()
             let loadedCatalog = try await backend.catalog()
             setCatalog(loadedCatalog)
             let found = await Task.detached(priority: .userInitiated) {
-                UpdateChecker.updates(installed: loadedInstalled, catalog: loadedCatalog)
+                StoreUpdateChecker.merge(
+                    catalog: UpdateChecker.updates(installed: loadedInstalled, catalog: loadedCatalog),
+                    store: storeOffers, installed: loadedInstalled)
             }.value
             guard generation == reloadGeneration else { return }
             publishUpdates(found, installed: loadedInstalled)

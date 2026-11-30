@@ -141,9 +141,9 @@ final class AppStoreModelTests: XCTestCase {
         try? FileManager.default.removeItem(at: home)
     }
 
-    private func model(_ bridge: FakeBridge?, search: @escaping @Sendable (String, String) async throws -> [StoreListing] = { _, _ in [slack] })
-        -> AppStoreModel {
-        let model = AppStoreModel(paths: EiderPaths(home: home), countryCode: "IN", search: search,
+    private func model(_ bridge: FakeBridge?, search: @escaping @Sendable (String, String) async throws -> [StoreListing] = { _, _ in [slack] },
+                       lookup: @escaping StoreUpdateChecker.Lookup = { _, _ in nil }) -> AppStoreModel {
+        let model = AppStoreModel(paths: EiderPaths(home: home), countryCode: "IN", search: search, lookup: lookup,
                                   bridge: { bridge }, installer: { FakeBridge() })
         model.searchDebounce = .zero
         model.configureBot = { $0.pollEvery = .milliseconds(5); $0.patience = .seconds(5) }
@@ -165,7 +165,7 @@ final class AppStoreModelTests: XCTestCase {
     }
 
     func testASearchFailureIsShownInWords() async {
-        let store = model(nil) { _, _ in throw StoreSearchError.unreachable("Could not reach Apple: offline") }
+        let store = model(nil, search: { _, _ in throw StoreSearchError.unreachable("Could not reach Apple: offline") })
         store.query = "x"
         await wait("failure") { store.search == .failed("Could not reach Apple: offline") }
     }
@@ -224,11 +224,14 @@ final class AppStoreModelTests: XCTestCase {
         let store = model(bridge)
         await store.refreshAccount()
         let handed = Box<[FetchedIPA]>([])
-        store.onFetched = { handed.value.append($0) }
+        store.onFetched = { fetched, listing, replacing in
+            XCTAssertEqual(listing, slack)
+            XCTAssertNil(replacing)
+            handed.value.append(fetched)
+        }
         store.request(slack)
         XCTAssertEqual(store.requests[slack.id], .sending)
-        XCTAssertFalse(store.canRequest(slack), "one request at a time")
-        XCTAssertEqual(store.busyWith, slack.id)
+        XCTAssertFalse(store.canRequest(slack), "already asked for")
         await wait("finished") { if case .finished = store.requests[slack.id] { return true } else { return false } }
         XCTAssertEqual(handed.value.map(\.fileName), ["com.tinyspeck.chatlyio-1.ipa"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: handed.value[0].ipa.path))
@@ -271,8 +274,129 @@ final class AppStoreModelTests: XCTestCase {
         await store.refreshAccount()
         store.request(slack)
         await wait("install offered") { app.pendingInstall != nil }
-        guard case .localIPA(let url) = app.pendingInstall?.request else { return XCTFail("expected a local IPA") }
+        guard case .storeIPA(let url, let listing, let replacing) = app.pendingInstall?.request else {
+            return XCTFail("expected a store IPA")
+        }
         XCTAssertEqual(url.lastPathComponent, "com.tinyspeck.chatlyio-1.ipa")
+        XCTAssertEqual(listing, slack)
+        XCTAssertNil(replacing)
+    }
+
+    func testASecondAppWaitsItsTurnAndCanBeTakenOutOfTheQueue() async {
+        let bridge = FakeBridge()
+        bridge.signedIn.value = true
+        bridge.answers.value = [[TelegramMessage(id: 101, text: "Queued")]]
+        let store = model(bridge)
+        await store.refreshAccount()
+        let other = StoreListing(id: 7, bundleID: "org.example.other", name: "Other", price: 0)
+        let third = StoreListing(id: 8, bundleID: "org.example.third", name: "Third", price: 0)
+        store.request(slack)
+        store.request(other)
+        store.request(third)
+        XCTAssertEqual(store.requests[other.id], .queued)
+        store.cancelRequest(other)
+        XCTAssertNil(store.requests[other.id])
+        await wait("first is waiting on the bot") { store.requests[slack.id] == .waiting("Queued") }
+        bridge.answers.value = [[ipa(102, "org.example.third-1.ipa")]]
+        store.cancelRequest(slack)
+        await wait("the next in line ran") { if case .finished = store.requests[third.id] { return true } else { return false } }
+        XCTAssertNil(store.requests[slack.id])
+    }
+
+    // MARK: Updates
+
+    private func installedSlack(_ version: String) -> InstalledApp {
+        InstalledApp(bundleID: "com.tinyspeck.chatlyio", name: "Slack", version: version, build: "1",
+                     path: URL(fileURLWithPath: "/tmp/Slack.app"), sourceURL: slack.requestURL,
+                     origin: StoreOrigin.origin(for: slack), options: InstallOptions())
+    }
+
+    func testTheListingsAddressIsReadBackAsAnAppStoreOrigin() {
+        let parsed = StoreOrigin.parse(slack.requestURL)
+        XCTAssertEqual(parsed?.id, 618_783_545)
+        XCTAssertEqual(parsed?.countryCode, "IN")
+        XCTAssertNil(StoreOrigin.parse(URL(string: "https://a.example.com/source.json")))
+        XCTAssertNil(StoreOrigin.parse(URL(string: "http://apps.apple.com/in/app/id1")))
+        XCTAssertNil(StoreOrigin.parse(nil))
+    }
+
+    func testAnInstalledAppStoreAppIsOfferedTheNewerListingAndOnlyThat() async {
+        let asked = Box<[String]>([])
+        let store = model(nil, lookup: { id, country in
+            asked.value.append("\(id)/\(country)")
+            return slack
+        })
+        let old = installedSlack("26.10.1")
+        let fromSource = AppModelFixtures.installedApp("org.example.notes", name: "Notes", version: "1.0")
+        XCTAssertTrue(store.listingsAreStale(for: [old, fromSource]))
+        XCTAssertFalse(store.listingsAreStale(for: [fromSource]), "nothing from the App Store, nothing to read")
+        await store.refreshListings(for: [old, fromSource])
+        XCTAssertEqual(asked.value, ["618783545/IN"])
+        XCTAssertFalse(store.listingsAreStale(for: [old, fromSource]))
+
+        let offers = store.offers(installed: [old, fromSource])
+        XCTAssertEqual(offers.map(\.installed.bundleID), ["com.tinyspeck.chatlyio"])
+        XCTAssertEqual(offers.first?.version.version, "26.11.30")
+        XCTAssertEqual(offers.first?.sourceName, "App Store")
+        XCTAssertTrue(store.offers(installed: [installedSlack("26.11.30")]).isEmpty, "the same version is no update")
+
+        // The saved listings survive a relaunch.
+        let again = model(nil)
+        XCTAssertEqual(again.saved.listings["com.tinyspeck.chatlyio"], slack)
+    }
+
+    func testAFailedLookupKeepsTheListingSavedBefore() async {
+        let fails = Box(false)
+        let store = model(nil, lookup: { _, _ in
+            if fails.value { throw StoreSearchError.unreachable("offline") }
+            return slack
+        })
+        await store.refreshListings(for: [installedSlack("1.0")])
+        fails.value = true
+        await store.refreshListings(for: [installedSlack("1.0")])
+        XCTAssertEqual(store.saved.listings["com.tinyspeck.chatlyio"], slack)
+    }
+
+    func testUpdateFetchesThroughTheBotAndInstallsOverTheAppWithItsOwnOptions() async throws {
+        let bridge = FakeBridge()
+        bridge.signedIn.value = true
+        bridge.answers.value = [[ipa(102, "com.tinyspeck.chatlyio-26.11.30.ipa")]]
+        let store = model(bridge, lookup: { _, _ in slack })
+        let performed = Box<[InstallRequest]>([])
+        let backend = StubBackend { request, _, _ in
+            performed.value.append(request)
+            return nil
+        }
+        let old = installedSlack("26.10.1")
+        backend.setInstalled([old])
+        let app = AppModel(paths: EiderPaths(home: home), backend: backend, appStore: store)
+        await app.refreshAllSources()
+        XCTAssertEqual(app.updateList.map(\.installed.bundleID), ["com.tinyspeck.chatlyio"])
+        XCTAssertNotNil(app.lastUpdateCheck)
+
+        app.update(old, showActivity: false)
+        await wait("the bot was asked") { !bridge.sent.value.isEmpty }
+        await wait("the install ran") { !performed.value.isEmpty }
+        guard case .storeIPA(let file, let listing, let replacing) = performed.value[0] else { return XCTFail("expected a store IPA") }
+        XCTAssertEqual(file.lastPathComponent, "com.tinyspeck.chatlyio-26.11.30.ipa")
+        XCTAssertEqual(listing, slack)
+        XCTAssertEqual(replacing, "com.tinyspeck.chatlyio")
+        XCTAssertNil(app.pendingInstall, "an update asks nothing")
+        XCTAssertNil(store.requests[slack.id], "the Updates row, not the App Store page, shows an update")
+    }
+
+    func testUpdateWithTelegramSignedOutSendsThePersonToSignIn() async {
+        let bridge = FakeBridge()
+        let store = model(bridge, lookup: { _, _ in slack })
+        let backend = StubBackend()
+        let old = installedSlack("26.10.1")
+        backend.setInstalled([old])
+        let app = AppModel(paths: EiderPaths(home: home), backend: backend, appStore: store)
+        await app.refreshAllSources()
+        app.update(old, showActivity: false)
+        await wait("sent to the App Store section") { app.selection == .appStore }
+        XCTAssertEqual(app.errorMessage, "Sign in to Telegram in the App Store section to update Slack.")
+        XCTAssertTrue(bridge.sent.value.isEmpty)
     }
 
     func testErrorsReadAsSentences() {
