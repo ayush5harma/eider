@@ -144,9 +144,13 @@ against the real bot on 1 Dec 2026:
 
 Measured against stand-ins only:
 
-- The sign-in sheet's conversation with `tdl login -T code` (the real prompt
-  was read on a pseudo-terminal up to the phone number; the sign-in used for
-  the measurements above was typed into tdl in a terminal).
+- The sign-in sheet's conversation with `tdl login -T code`. In 0.1.16 the
+  sheet asked for the code a second time and then failed: survey prints an
+  answered prompt again with its answer ("? Enter Code: 12345"), and that was
+  read as a new request. Fixed in 0.1.17 and checked against a stand-in built
+  on survey 2.3.7 itself (`Scripts/probes/survey-tdl`), not yet against
+  Telegram. `eider appstore telegram login` in a terminal signs in to the
+  same store and was used for the measurements above.
 - The Mac app's own flow from Get to the install sheet and the Updates page
   (`AppStoreModelTests`; the pages are drawn by `--snapshot`). It uses the
   same `DecryptBot` and `TelegramTool` as the command line.

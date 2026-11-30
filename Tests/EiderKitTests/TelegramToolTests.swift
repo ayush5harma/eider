@@ -13,9 +13,16 @@ final class TelegramToolTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("eider-tdl-tests-\(UUID().uuidString)")
         let home = root.appendingPathComponent("home")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let script = root.appendingPathComponent("tdl")
+        var script = root.appendingPathComponent("tdl")
         try Self.fakeTDL.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        // The sign-in tests can also run against a stand-in built on survey
+        // itself, the prompt library tdl uses (Scripts/probes/survey-tdl):
+        // the shell script below only imitates what survey prints, and what
+        // it left out is how 0.1.16 shipped a sheet that asked for the code twice.
+        if let real = ProcessInfo.processInfo.environment["EIDER_TEST_TDL"], !real.isEmpty {
+            script = URL(fileURLWithPath: real)
+        }
         tool = TelegramTool(executable: script, home: home)
         tool.timeouts = .init(prompt: .seconds(10), command: .seconds(10))
     }
@@ -193,11 +200,15 @@ final class TelegramToolTests: XCTestCase {
     S="$HOME"
     signed_out() { printf 'Error: callback:\n    github.com/gotd/td/telegram.(*Client).Run.func3\n  - not authorized. please login first\n' >&2; exit 1; }
     ask() { printf '\033[0;1;92m? \033[0m%s \033[6n' "$1"; IFS= read -r -d R _; IFS= read -r "$2"; printf '\n'; }
+    # survey prints an answered Input again with its answer (measured with survey 2.3.7,
+    # the version tdl 0.20.4 uses); a Password prompt is not printed again.
+    said() { printf '\033[0G\033[2K\033[1;92m? \033[0m\033[1;99m%s \033[0m\033[36m%s\033[0m\r\n' "$1" "$2"; }
     case "$1" in
     login)
       printf '\033[33mWARN: If data exists in the namespace, data will be overwritten\r\n\033[0m'
-      ask "Enter your phone number:" phone
-      ask "Enter Code:" code
+      ask "Enter your phone number:" phone; said "Enter your phone number:" "$phone"
+      printf 'Sending Code...\r\n'
+      ask "Enter Code:" code; said "Enter Code:" "$code"
       if [ -f "$S/bad-code" ]; then printf 'Error: rpc error code 400: PHONE_CODE_INVALID\n'; exit 1; fi
       password=""
       if [ -f "$S/wants-password" ]; then ask "Enter 2FA Password:" password; fi
