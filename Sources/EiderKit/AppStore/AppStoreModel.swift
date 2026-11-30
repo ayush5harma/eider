@@ -66,7 +66,9 @@ public final class AppStoreModel {
     /// A free app waiting for the person to agree that Get adds it to their purchases.
     public var pendingLicense: AppStoreApp?
 
-    /// Set by `AppModel`: where a finished download goes next.
+    /// Called with each finished download. Unset in the app: nothing installs
+    /// an App Store copy on the Mac (docs/APPSTORE.md, "These IPAs do not run
+    /// on the Mac").
     @ObservationIgnored public var onDownloaded: ((AppStoreDownload) -> Void)?
     /// How long typing waits for the next key before a search runs. Tests set it to zero.
     @ObservationIgnored public var searchDebounce = Duration.milliseconds(350)
@@ -301,12 +303,6 @@ public final class AppStoreModel {
 
     public func cancelDownload(_ app: AppStoreApp) {
         downloadTasks[app.id]?.cancel()
-    }
-
-    /// Hands a finished download on again: the "Install on This Mac" button, for
-    /// when Apple's installer was closed or the first hand-off failed.
-    public func install(_ download: AppStoreDownload) {
-        onDownloaded?(download)
     }
 
     /// Clears a failed or finished row so Get is offered again.
