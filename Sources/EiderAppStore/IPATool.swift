@@ -61,9 +61,15 @@ public protocol IPAToolSignInSession: AnyObject, Sendable {
 /// The ipatool executable Eider drives.
 public struct IPATool: Sendable {
     public let executable: URL
+    var timeouts: Timeouts
 
     public init(executable: URL) {
+        self.init(executable: executable, timeouts: .standard)
+    }
+
+    init(executable: URL, timeouts: Timeouts) {
         self.executable = executable
+        self.timeouts = timeouts
     }
 
     /// Where Homebrew, MacPorts and Nix put ipatool, after PATH. A GUI app gets a
