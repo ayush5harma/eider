@@ -119,6 +119,10 @@ public enum AppStoreError: Error, Equatable, Sendable {
     /// Not in this storefront, removed from sale, or not an iPhone or iPad app.
     case unavailable(String)
     case server(String)
+    /// Apple asked for a device proof (a FairPlay action signature, anisette or AMD
+    /// headers) that this client cannot make on iOS. Retrying does not help; see
+    /// docs/IOS.md, "App Store downloads". Added 2026-11-30 with `AppStoreClient`.
+    case deviceProofRequired(String)
 }
 
 /// What Eider for iOS asks of the App Store. `AppStoreClient` is the real one;
