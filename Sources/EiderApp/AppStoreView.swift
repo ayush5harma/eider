@@ -118,7 +118,7 @@ private struct AppStoreCard: View {
             Spacer(minLength: 4)
             switch state {
             case .finished: Pill(text: "Fetched", systemImage: "checkmark")
-            case .sending, .waiting, .downloading: ProgressView().controlSize(.small)
+            case .queued, .sending, .waiting, .downloading: ProgressView().controlSize(.small)
             case .failed, nil: EmptyView()
             }
         }
@@ -190,7 +190,10 @@ struct TelegramCard: View {
     private func words(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.headline)
-            Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // No fixedSize here: with it this row's layout never settled, and
+            // the page (sidebar included) stayed undrawn. Measured 2026-12-01
+            // in the snapshot run, by swapping this one modifier in and out.
+            Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
         }
     }
 

@@ -50,6 +50,8 @@ struct AppStoreDetailView: View {
     /// Beside the button: why it is off, how far it has got, or what came of it.
     @ViewBuilder private var getRow: some View {
         switch store.requests[listing.id] {
+        case .queued:
+            running(fraction: nil, text: "Waiting for the app ahead of it.")
         case .sending:
             running(fraction: nil, text: "Asking @\(DecryptBot.username)...")
         case .waiting(let words):
@@ -58,7 +60,7 @@ struct AppStoreDetailView: View {
             running(fraction: fraction, text: fraction <= 0 ? "Starting the download..." : "Downloading \(Int((fraction * 100).rounded()))%")
         case .finished(let fetched):
             HStack(spacing: 12) {
-                Button("Install") { model.requestInstall(.localIPA(fetched.ipa)) }
+                Button("Install") { model.requestInstall(.storeIPA(fetched.ipa, listing: listing, replacing: nil)) }
                     .primaryActionStyle().controlSize(.large)
                     .accessibilityLabel("Install \(listing.name)")
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([fetched.ipa]) }
@@ -105,13 +107,8 @@ struct AppStoreDetailView: View {
         } else {
             switch store.account {
             case .signedIn:
-                if store.busyWith != nil {
-                    Text("Another app is on its way. One request at a time.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Text("Free. Asks @\(DecryptBot.username), a third-party Telegram bot, for a decrypted copy.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+                Text("Free. Asks @\(DecryptBot.username), a third-party Telegram bot, for a decrypted copy.")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
             case .toolMissing, .installingTool:
                 Text("Getting apps needs tdl. Install it from the App Store page.")
                     .font(.callout).foregroundStyle(.secondary)
