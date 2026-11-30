@@ -91,7 +91,6 @@ public final class AppModel {
         var reload: (@MainActor () -> Void)?
         self.activity = ActivityModel(backend: backend, onFinished: { _ in reload?() })
         reload = { [weak self] in Task { await self?.reload() } }
-        self.appStore.onDownloaded = { [weak self] download in self?.installAppStoreDownload(download) }
     }
 
     // MARK: Loading
