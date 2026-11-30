@@ -71,7 +71,8 @@ let package = Package(
             dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
             exclude: ["UPSTREAM.md", "LICENSE"]
         ),
-        .target(name: "EiderKit", dependencies: ["EiderCore"]),
+        // EiderAppStore is here for the Mac window's App Store section (AppStoreModel).
+        .target(name: "EiderKit", dependencies: ["EiderCore", "EiderAppStore"]),
         .executableTarget(
             name: "eider",
             dependencies: [
