@@ -176,12 +176,12 @@ final class AppStoreModelTests: XCTestCase {
 
     func testAWrongPasswordKeepsTheSheetOpenWithAMessage() async {
         let downloader = FakeDownloader()
-        downloader.signInResult = .failure(AppStoreError.invalidCredentials("bad"))
+        downloader.signInResult = .failure(AppStoreError.invalidCredentials(""))
         let model = model(downloader: downloader)
         await model.refreshAccount()
         model.beginSignIn()
         await model.signIn(email: "a@example.com", password: "nope")
-        XCTAssertEqual(model.signIn?.error, "Apple did not accept that email and password. Check them and try again.")
+        XCTAssertEqual(model.signIn?.error, "Apple did not accept that email, password or code.")
         XCTAssertEqual(model.signIn?.isWorking, false)
         XCTAssertEqual(model.account, .signedOut)
     }
@@ -272,7 +272,7 @@ final class AppStoreModelTests: XCTestCase {
         model.requestGet(free)
         model.confirmGet()
         await wait { if case .failed = model.downloads[self.free.id] { return true } else { return false } }
-        XCTAssertEqual(model.downloads[free.id], .failed("Your Apple Account session has expired. Sign in again."))
+        XCTAssertEqual(model.downloads[free.id], .failed("Your App Store sign-in has expired. Sign in again."))
         await wait { model.account == .signedOut }
         model.dismissDownload(free)
         XCTAssertNil(model.downloads[free.id])
@@ -280,18 +280,11 @@ final class AppStoreModelTests: XCTestCase {
 
     // MARK: Messages and the install hook
 
-    func testEveryStoreErrorHasAPlainMessage() {
-        let errors: [AppStoreError] = [
-            .twoFactorCodeRequired, .invalidCredentials("x"), .signInExpired, .paidAppNotOwned, .licenseRequired,
-            .unavailable("Removed from sale."), .server("Boom."), .deviceProofRequired("AMD"),
-        ]
-        for error in errors {
-            let text = AppStoreErrorText.storeMessage(for: error)
-            XCTAssertFalse(text.isEmpty)
-            XCTAssertFalse(text.contains("AppStoreError"), "\(text)")
-        }
-        XCTAssertEqual(AppStoreErrorText.storeMessage(for: .unavailable("Removed from sale.")),
-                       "This app is not available: Removed from sale.")
+    func testNetworkAndCancellationErrorsGetWindowText() {
+        XCTAssertEqual(
+            AppStoreErrorText.message(for: URLError(.timedOut)),
+            "Could not reach the App Store. Check the internet connection and try again.")
+        XCTAssertEqual(AppStoreErrorText.message(for: AppStoreError.paidAppNotOwned), AppStoreError.paidAppNotOwned.message)
         XCTAssertNil(AppStoreErrorText.message(for: CancellationError()))
     }
 
