@@ -65,17 +65,16 @@ struct AppStoreDetailView: View {
         case .finished(let download):
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                    Button("Install on This Mac") { store.install(download) }
-                        .primaryActionStyle().controlSize(.large)
-                        .accessibilityLabel("Install \(app.name) on this Mac")
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([download.ipa])
                     }
-                    .rowActionStyle()
+                    .primaryActionStyle().controlSize(.large)
                     Label("Downloaded \(download.displayVersion)", systemImage: "checkmark.circle.fill")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                Text(AppleIPAInstaller.explanation)
+                // Measured 2026-12-01 with a real download: macOS installs the
+                // package but cannot decrypt it at launch. docs/APPSTORE.md.
+                Text("Kept as downloaded. App Store copies are copy-protected and do not open on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         case .failed(let message):

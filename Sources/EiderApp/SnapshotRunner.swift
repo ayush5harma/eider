@@ -115,10 +115,7 @@ struct SnapshotRunner {
         try await write(window, named: "appstore-downloading" + suffix)
         store.cancelDownload(free)
 
-        // The finished state. A picture must not open Apple's installer, and
-        // the stand-in names a file that does not exist, so the hand-off is
-        // taken out for the rest of the run (the pass is drawn twice).
-        store.onDownloaded = nil
+        // The finished state, from a stand-in that returns at once.
         // Get is refused while the cancelled download is still unwinding.
         for _ in 0..<40 where store.downloads[free.id] != nil { try await Task.sleep(for: .milliseconds(50)) }
         let finishing = SnapshotAppStore.Downloader(signedIn: true, finishes: true)
