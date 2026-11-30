@@ -90,15 +90,19 @@ public struct DecryptBot: Sendable {
         return String(line.prefix(160))
     }
 
-    /// Whether the bot's words end the request. Filled from the bot's real
-    /// answers (docs/APPSTORE.md); anything else keeps waiting, with the
-    /// words on screen.
+    /// Whether the bot's words end the request; anything else keeps waiting,
+    /// with the words on screen.
     static func isRefusal(_ words: String) -> Bool {
         let lower = words.lowercased()
         return refusals.contains { lower.contains($0) }
     }
 
-    static let refusals: [String] = []
+    /// Measured 1 Dec 2026: an app the bot cannot get is answered at once with
+    /// "The application for this identifier is unavailable in the supported
+    /// regions or does not exist." The daily limit (3 apps that are not
+    /// already cached, by the bot's own welcome text) was never reached while
+    /// measuring, so "limit" is a guess at how that refusal reads.
+    static let refusals = ["unavailable in the supported regions", "does not exist", "limit"]
 
     /// tdl saved the file as `<message id>_<name>`; keep it under the bot's
     /// own name, replacing an earlier fetch of the same file.

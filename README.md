@@ -81,7 +81,7 @@ Sources can be in the AltStore or the PlayCover format; see
 `eider appstore` searches the App Store and, for an app the store lists as
 free, asks a third-party Telegram bot for a decrypted IPA from your own
 Telegram account; see [docs/APPSTORE.md](docs/APPSTORE.md), which also says
-what is not proved yet.
+what was measured and what was not.
 
 ## The app
 
@@ -176,7 +176,7 @@ cannot defeat the keychain shim.
 
 - Encrypted IPAs (App Store downloads) are refused. Eider decrypts nothing;
   the App Store section asks a third-party Telegram bot for a decrypted copy
-  of a free app, and that part is not yet proved against the bot.
+  of a free app.
 - Push notifications, iCloud and in-app purchase need a real signature and
   entitlements; under an ad hoc signature they do not work.
 - App extensions are outside the shims (`--remove-extensions` drops them,

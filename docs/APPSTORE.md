@@ -102,38 +102,60 @@ carry stable codes: `appstore.not_found`, `appstore.search`,
 and `appstore.request` (the app is not free, the bot refused, or nothing
 came in time).
 
+## The bot
+
+`@eeveedecrypterbot` ("Eevee IPA Decrypter") has no public documentation; this
+is its own welcome text and what it did on 1 Dec 2026:
+
+- It takes an App Store link sent as a plain message, with or without the
+  app's name in the path, and answers with a document named
+  `<bundle id>-<version>-eeveedecrypter.ipa`. No `/start` is needed once the
+  chat exists.
+- An app it already has is answered within a second. Its welcome text says a
+  free account gets 3 apps a day that are not already cached, that cached
+  apps do not count, and that paid apps, apps over 4 GB, TestFlight builds
+  and older versions need its subscription. It also says that using several
+  accounts or "other suspicious activity" gets accounts banned, and offers a
+  paid HTTP API for automation. Eider sends one message per Get or Update you
+  ask for and nothing on its own.
+- An app it cannot get is answered at once with "The application for this
+  identifier is unavailable in the supported regions or does not exist."
+  Eider ends the request on those words.
+
 ## What is measured and what is not
 
-Measured on macOS 27.3 with tdl 0.20.4:
+Measured on macOS 27.3 with tdl 0.20.4, signed in to a real Telegram account,
+against the real bot on 1 Dec 2026:
 
-- Search, lookup and the listing address against Apple's live service.
-- The tdl download, its checksum and the `HOME` isolation.
-- Signed-out detection: `eider appstore get` stops with
+- `eider appstore get com.tinyspeck.chatlyio`: sent
+  `https://apps.apple.com/in/app/id618783545` through `tdl forward --edit`,
+  got Slack 26.11.30 (192 MB) in 53 seconds, byte for byte the file the bot
+  gives in the Telegram app.
+- `eider appstore get app.ish.iSH --install`: iSH 1.3.2 installed in 12
+  seconds with the listing recorded as its origin; `eider open` found it
+  running. With the library's record set back to 1.3.0, `eider list` showed
+  `-> 1.3.2` and `eider update --all` asked the bot again and installed it.
+- A listing the bot refuses (`--country SE`, id 1434660322) stopped after 4
+  seconds with the bot's words and `appstore.request`.
+- Signed out, `eider appstore get` stops with
   `appstore.telegram_signed_out` before sending anything.
-- The sign-in conversation, the send, the chat reading, the download and the
-  queue against a stand-in for tdl (`TelegramToolTests`) and a stand-in
-  bridge (`AppStoreModelTests`, `DecryptBotTests`).
-- The whole command-line path against a stand-in for tdl that answers every
-  request with the open-source iSH 1.3.2 IPA, and Apple's live listing:
-  `appstore get app.ish.iSH --install` installed it and recorded
-  `https://apps.apple.com/in/app/id1436902243` as its origin; with the
-  library's record set back to 1.3.0, `eider list` showed `-> 1.3.2` and
-  `eider update --all` fetched and installed it; `eider open` found it
-  running.
-- The section's pages and the sign-in sheet, drawn by `--snapshot`.
+- tdl's download and checksum, and the `HOME` isolation (`~/.tdl` was never
+  created).
 
-Not measured yet, because no Telegram account was signed in while this was
-built:
+Measured against stand-ins only:
 
-- The sign-in against Telegram itself.
-- The `forward --edit` send against Telegram itself (read from tdl's source
-  only).
-- Everything about the bot. It publishes no documentation, so these are
-  assumptions: that it accepts a bare listing address, that it answers with a
-  document named `*.ipa` rather than a link or a button, that it needs no
-  `/start` first, and that it serves the store's current version. If the bot
-  delivers an older version than the listing, the update offer stays after
-  installing.
-- The words the bot uses to refuse. `DecryptBot.refusals` is empty, so a
-  refusal is shown as the bot's words and the request ends only when the 30
-  minutes are up or you cancel it.
+- The sign-in sheet's conversation with `tdl login -T code` (the real prompt
+  was read on a pseudo-terminal up to the phone number; the sign-in used for
+  the measurements above was typed into tdl in a terminal).
+- The Mac app's own flow from Get to the install sheet and the Updates page
+  (`AppStoreModelTests`; the pages are drawn by `--snapshot`). It uses the
+  same `DecryptBot` and `TelegramTool` as the command line.
+
+Not measured:
+
+- An app the bot does not have cached: how long it takes and what it says
+  while it works. Both measured apps were cached.
+- How the bot words reaching the daily limit. Eider ends a request on an
+  answer containing "limit", which is a guess.
+- Whether the bot always serves the store's current version. If it delivers
+  an older one than the listing, the update offer stays after installing.
