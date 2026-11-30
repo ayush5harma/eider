@@ -227,12 +227,8 @@ echo "Checking the result"
 check "the app quit and no process is left" test -z "$(pgrep -f "$EXE")"
 check "the snapshot status says ok" test "$(cat "$SNAP/snapshot.status" 2>/dev/null)" = ok
 check "the app never became the frontmost application" test "$STOLE_FOCUS" = 0
-APPSTORE_PAGES="appStore appstore-needs-ipatool appstore-signed-out appstore-results appstore-detail \
-                appstore-detail-signed-in appstore-detail-paid appstore-downloading appstore-finished \
-                appstore-sign-in"
 for name in library updates browse activity sources browse-detail browse-update \
-            library-dark updates-dark browse-dark activity-dark sources-dark browse-detail-dark browse-update-dark \
-            $APPSTORE_PAGES $(for page in $APPSTORE_PAGES; do echo "$page-dark"; done); do
+            library-dark updates-dark browse-dark activity-dark sources-dark browse-detail-dark browse-update-dark; do
   file="$SNAP/$name.png"
   if [ ! -f "$file" ]; then bad "$name.png exists"; continue; fi
   size=$(stat -f %z "$file")

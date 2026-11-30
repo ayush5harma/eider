@@ -72,7 +72,6 @@ public final class AppModel {
     public internal(set) var settings: AppSettings
 
     public let activity: ActivityModel
-    public let appStore: AppStoreModel
 
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let paths: EiderPaths
@@ -80,14 +79,13 @@ public final class AppModel {
 
     public init(
         paths: EiderPaths = EiderPaths(), backend: AppBackend? = nil,
-        releaseCheck: ReleaseCheck = ReleaseCheck(), appStore: AppStoreModel? = nil
+        releaseCheck: ReleaseCheck = ReleaseCheck()
     ) {
         let backend = backend ?? LiveBackend(paths: paths)
         self.paths = paths
         self.backend = backend
         self.releaseChecker = releaseCheck
         self.settings = AppSettings.load(from: paths)
-        self.appStore = appStore ?? AppStoreModel(downloadsDirectory: paths.appStoreDownloads)
         var reload: (@MainActor () -> Void)?
         self.activity = ActivityModel(backend: backend, onFinished: { _ in reload?() })
         reload = { [weak self] in Task { await self?.reload() } }
