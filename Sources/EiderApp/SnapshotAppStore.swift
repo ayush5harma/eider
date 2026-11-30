@@ -25,6 +25,11 @@ enum SnapshotAppStore {
         StoreListing(
             id: 1005, bundleID: "org.example.tasks", name: "Tally Tasks", sellerName: "Tally GmbH", version: "1.9.3",
             price: 0, formattedPrice: "Free", fileSizeBytes: 61_000_000, minimumOSVersion: "15.0"),
+        // The app the smoke run installs, so one listing draws as installed.
+        StoreListing(
+            id: 1006, bundleID: "local.ipa-install-on-mac.probe", name: "IPA Probe", sellerName: "Eider tests", version: "1.0",
+            price: 0, formattedPrice: "Free", fileSizeBytes: 2_400_000, minimumOSVersion: "14.0",
+            summary: "Checks the camera and the keychain at launch."),
     ]
 
     @MainActor static func model() -> AppStoreModel {

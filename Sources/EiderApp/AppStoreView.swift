@@ -83,7 +83,7 @@ struct AppStoreView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], spacing: 14) {
                 ForEach(listings) { listing in
                     Button { store.selected = listing } label: {
-                        AppStoreCard(listing: listing, state: store.requests[listing.id])
+                        AppStoreCard(listing: listing, state: store.requests[listing.id], status: model.storeStatus(of: listing))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(listing.name), \(listing.sellerName ?? ""), \(Self.priceText(listing))")
@@ -106,6 +106,7 @@ struct AppStoreView: View {
 private struct AppStoreCard: View {
     let listing: StoreListing
     let state: StoreRequestState?
+    let status: StoreListingStatus
 
     var body: some View {
         HStack(spacing: 12) {
@@ -116,10 +117,13 @@ private struct AppStoreCard: View {
                 Text(AppStoreView.priceText(listing)).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
             }
             Spacer(minLength: 4)
-            switch state {
-            case .finished: Pill(text: "Fetched", systemImage: "checkmark")
-            case .queued, .sending, .waiting, .downloading: ProgressView().controlSize(.small)
-            case .failed, nil: EmptyView()
+            switch (status, state) {
+            case (.installing, _), (_, .queued), (_, .sending), (_, .waiting), (_, .downloading):
+                ProgressView().controlSize(.small)
+            case (.updateAvailable, _): UpdateBadge()
+            case (.installed, _): Pill(text: "Installed", systemImage: "checkmark")
+            case (_, .finished): Pill(text: "Fetched", systemImage: "arrow.down")
+            case (.installFailed, _), (.notInstalled, .failed), (.notInstalled, nil): EmptyView()
             }
         }
         .padding(12)
