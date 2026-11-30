@@ -1,3 +1,3 @@
 public enum EiderVersion {
-    public static let current = "0.1.18"
+    public static let current = "0.1.19"
 }
