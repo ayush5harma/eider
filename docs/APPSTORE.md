@@ -27,11 +27,15 @@ A possible route on the Mac, not built or tried here: a contributor in #642 repo
 | Version details | the same request pinned with `externalVersionId`, then range requests on the IPA URL | Reads `Payload/<App>.app/Info.plist` out of the remote IPA without downloading it, as ipatool does: the answer's own metadata can be stale. |
 | Download | the same request, then `GET` the IPA URL | Pinned versions with an empty or "No Longer Available" answer fall back to redownload, then updateProduct. |
 
-Apple's failures map to `AppStoreError`: `2034`, `2042`, `1008` and "Sign In to the iTunes Store" are `signInExpired`; `9610` is `licenseRequired` (free) or `paidAppNotOwned`; an `X-Apple-AMD-Action` header or an `AMD-Action...` message is `deviceProofRequired`.
+Apple's failures map to `AppStoreError` as ipatool reads them:
+
+- Everywhere: an `X-Apple-AMD-Action` header or an `AMD-Action...` message is `deviceProofRequired`.
+- Licence: `2034`, `2042`, `1008` and "Your password has changed." are `signInExpired`; `5002`, or an HTTP 500 that carries no failure code, means the account already has the licence; `2059` moves to Arcade pricing.
+- Versions, details and download: `2034`, `2042`, `1008`, `5002` and a "Sign In to the iTunes Store" message with no items are `signInExpired`; `9610`, or "Redownload Unavailable with This Apple Account", is `licenseRequired` for a free app and `paidAppNotOwned` for a paid one.
 
 ## The download
 
-1. The IPA streams to `<bundle id>_<app id>_<external version id>.ipa.part` in the chosen folder, through a URLSession data delegate, so a multi-GB file never sits in memory. Run again after an interruption and it resumes with a Range request.
+1. The IPA streams to `<bundle id>_<app id>_<external version id>.ipa.part` in the chosen folder, through a URLSession data delegate, so a multi-GB file never sits in memory. Run again after an interruption and it resumes with a Range request. A version's package is the same bytes for every account (the licence is the sinf added next), so resuming by version id is safe; when Apple's answer names no version id the partial file is not resumed.
 2. The package is checked: its main Info.plist must not declare a platform other than iPhoneOS.
 3. It is patched in place with ZIPFoundation, which appends entries and rewrites only the central directory:
    - `iTunesMetadata.plist` at the root: the answer's metadata plus `apple-id` and `userName`.
@@ -62,7 +66,7 @@ TODO (owner): how the Mac app installs these IPAs is still being decided. The Ma
 
 ## Testing
 
-- `swift test --filter EiderAppStore`: canned answers for every flow, and the patch on synthetic IPAs.
+- `swift test --filter EiderAppStore`: canned answers for every flow, the patch on synthetic IPAs, and the real URLSession transport through a URLProtocol stub (redirects not followed, resume, restart, a 416 at the end, a short body, bounded range reads).
 - `EIDER_APPSTORE_LIVE=1 swift test --filter LiveSearchTests` queries the public search API only; it never signs in.
 - Measured 2026-11-30 on the personal Mac: the XCTest runner and any newly compiled unsigned binary time out on every connection, while curl and the `swift` interpreter connect. The live search was run through the interpreter with the module's sources and found Signal (US search; IN lookup gave id 874139669, 252 MB). The bag that day listed `https://auth.itunes.apple.com/auth/v1/native` and SAP version 200; the storefront bag mapped 143467-2,29 to IN and 143441-1,29 to US.
 - Not run against Apple: sign-in, licence, versions, version details and download. Only the owner signs in, with his own account.

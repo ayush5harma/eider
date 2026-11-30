@@ -16,6 +16,12 @@ enum IPAPatcher {
         var displayVersion: String?
     }
 
+    /// Writing into the package failed (a full disk, say). The package itself is
+    /// fine and ZIPFoundation rolls the archive back, so the download is kept.
+    struct WriteFailure: Error {
+        var error: AppStoreError
+    }
+
     /// Info.plist and Manifest.plist are a few KB; anything this big is not one.
     private static let plistLimit = 16 << 20
 
@@ -77,7 +83,7 @@ enum IPAPatcher {
     }
 
     private static func read(_ entry: Entry, from archive: Archive) throws -> Data {
-        guard entry.type == .file, entry.uncompressedSize <= plistLimit else {
+        guard entry.type == .file, entry.uncompressedSize <= plistLimit, entry.compressedSize <= plistLimit else {
             throw AppStoreError.server("\(entry.path) in the package is not a property list.")
         }
         var data = Data()
@@ -95,9 +101,13 @@ enum IPAPatcher {
     private static func write(_ data: Data, to path: String, in archive: Archive) throws {
         do {
             if let existing = archive[path] {
-                var current = Data()
-                _ = try archive.extract(existing) { current.append($0) }
-                if current == data { return }
+                // A sinf or metadata file is small; compare only one that could be ours.
+                if existing.type == .file, existing.uncompressedSize == Int64(data.count),
+                   existing.compressedSize <= plistLimit {
+                    var current = Data()
+                    _ = try archive.extract(existing) { current.append($0) }
+                    if current == data { return }
+                }
                 try archive.remove(existing)
             }
             try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(data.count),
@@ -106,7 +116,7 @@ enum IPAPatcher {
                 return data.subdata(in: start..<min(start + size, data.count))
             }
         } catch {
-            throw AppStoreError.server("Could not write \(path) into the package: \(error.localizedDescription)")
+            throw WriteFailure(error: .server("Could not write \(path) into the package: \(error.localizedDescription)"))
         }
     }
 }

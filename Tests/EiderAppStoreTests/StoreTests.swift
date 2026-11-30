@@ -104,6 +104,15 @@ final class LicenseTests: XCTestCase {
         }
         try await AppStoreClient(transport: transport, guid: testGUID).acquireLicense(for: freeApp, account: testAccount())
         XCTAssertEqual(transport.requests.map { body(of: $0)["pricingParameters"] as? String }, ["STDQ", "GAME"])
+
+        // The same answer on an HTTP 500 still means "try Arcade pricing", not "already licensed".
+        let onError = CannedTransport { request in
+            body(of: request)["pricingParameters"] as? String == "STDQ"
+                ? plistResponse(["failureType": "2059"], status: 500)
+                : plistResponse(["jingleDocType": "purchaseSuccess", "status": 0])
+        }
+        try await AppStoreClient(transport: onError, guid: testGUID).acquireLicense(for: freeApp, account: testAccount())
+        XCTAssertEqual(onError.requests.count, 2)
     }
 
     func testLicenceAnswersMapToErrors() async throws {
@@ -111,6 +120,8 @@ final class LicenseTests: XCTestCase {
         let cases: [([String: Any], Int, AppStoreError?)] = [
             (["failureType": "5002", "customerMessage": "An unknown error has occurred"], 200, nil),
             ([:], 500, nil),
+            (["failureType": "2034"], 500, .signInExpired),
+            (["failureType": "1234", "customerMessage": "Refused."], 500, .server("Refused.")),
             (["failureType": "2034", "customerMessage": "Your password has expired."], 200, .signInExpired),
             (["customerMessage": "Your password has changed."], 200, .signInExpired),
             (["customerMessage": "Subscription Required"], 200, .unavailable("This app needs an Apple Arcade subscription.")),
@@ -122,7 +133,11 @@ final class LicenseTests: XCTestCase {
                 + "Accept them in the App Store app, then try again.")),
         ]
         for (answer, status, expected) in cases {
-            let transport = CannedTransport { _ in plistResponse(answer, status: status) }
+            // An empty 500 body has no plist at all, which is what Apple sends there.
+            let transport = CannedTransport { _ in
+                answer.isEmpty && status == 500 ? AppStoreHTTPResponse(statusCode: 500)
+                    : plistResponse(answer, status: status)
+            }
             let client = AppStoreClient(transport: transport, guid: testGUID)
             if let expected {
                 await assertThrows(expected) { try await client.acquireLicense(for: freeApp, account: account) }
@@ -168,6 +183,13 @@ final class VersionTests: XCTestCase {
         XCTAssertEqual(versions.map(\.id), ["876660716", "876660710", "876660700"])
         XCTAssertTrue(versions.allSatisfy { $0.displayVersion == nil && $0.releaseDate == nil })
 
+        // Out of order from Apple, still newest first.
+        let shuffled = CannedTransport { _ in
+            plistResponse(["songList": [downloadItem(version: "876660710", versions: [876_660_705, 876_660_700, 876_660_710])]])
+        }
+        let sorted = try await AppStoreClient(transport: shuffled, guid: testGUID).versions(of: freeApp, account: testAccount())
+        XCTAssertEqual(sorted.map(\.id), ["876660710", "876660705", "876660700"])
+
         let request = try XCTUnwrap(transport.requests.first)
         XCTAssertEqual(request.url.absoluteString,
                        "https://p25-buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/volumeStoreDownloadProduct?guid=\(testGUID)")
@@ -195,6 +217,41 @@ final class VersionTests: XCTestCase {
         let ranges = transport.requests.dropFirst().compactMap { $0.headers["Range"] }
         XCTAssertEqual(ranges.first, "bytes=-131072")
         XCTAssertFalse(transport.requests.contains { $0.url.host == "iosapps.itunes.apple.com" && $0.headers["Range"] == nil })
+    }
+
+    func testAServerThatIgnoresRangeIsRefused() async throws {
+        let transport = CannedTransport { request in
+            request.url.host == "iosapps.itunes.apple.com"
+                ? AppStoreHTTPResponse(statusCode: 200, body: Data(count: 4096))
+                : plistResponse(["songList": [downloadItem()]])
+        }
+        let account = try testAccount()
+        await assertThrows(.server("Could not read the package's Info.plist from Apple.")) {
+            _ = try await AppStoreClient(transport: transport, guid: testGUID)
+                .versionDetails(AppStoreVersion(id: "876660716"), of: freeApp, account: account)
+        }
+    }
+
+    func testHostileZIP64OffsetsAreRefusedNotTrapped() async throws {
+        // An end of central directory that defers to ZIP64, with a locator pointing past Int64.max.
+        var tail = Data(count: 64)
+        func put32(_ value: UInt32, _ at: Int) { withUnsafeBytes(of: value.littleEndian) { tail.replaceSubrange(at..<at + 4, with: $0) } }
+        func put64(_ value: UInt64, _ at: Int) { withUnsafeBytes(of: value.littleEndian) { tail.replaceSubrange(at..<at + 8, with: $0) } }
+        put32(0x0706_4B50, 22)
+        put64(UInt64.max, 30)
+        put32(0x0605_4B50, 42)
+        put32(0xFFFF_FFFF, 54)
+        put32(0xFFFF_FFFF, 58)
+        let bytes = tail
+        let transport = CannedTransport { request in
+            request.url.host == "iosapps.itunes.apple.com"
+                ? rangeResponse(request, bytes: bytes) : plistResponse(["songList": [downloadItem()]])
+        }
+        let account = try testAccount()
+        await assertThrows(.server("Could not read the package's Info.plist from Apple.")) {
+            _ = try await AppStoreClient(transport: transport, guid: testGUID)
+                .versionDetails(AppStoreVersion(id: "876660716"), of: freeApp, account: account)
+        }
     }
 
     func testTheZipEntryDateIsUsedWhenInfoPlistHasNone() async throws {
@@ -225,6 +282,10 @@ final class DownloadTests: XCTestCase {
             (["failureType": "9610", "customerMessage": "License not found"], freeApp, .licenseRequired),
             (["failureType": "9610", "customerMessage": "License not found"], paidApp, .paidAppNotOwned),
             (["customerMessage": "Redownload Unavailable with This Apple Account"], freeApp, .licenseRequired),
+            (["dialog": ["message": "Redownload Unavailable with This Apple Account",
+                         "explanation": "This redownload is not available for this Apple Account either because it "
+                             + "was bought by a different user or the item was refunded or cancelled."]],
+             freeApp, .licenseRequired),
             (["metrics": ["messageCode": "2034"]], freeApp, .signInExpired),
             (["customerMessage": "AMD-Action:volumeStoreDownloadProduct:SP"], freeApp,
              AppStoreClient.deviceProofRequired("AMD-Action:volumeStoreDownloadProduct:SP")),

@@ -33,9 +33,15 @@ struct RemoteZipReader {
         guard entry.uncompressedSize <= Self.plistLimit, entry.compressedSize <= Self.plistLimit else {
             throw AppStoreError.server("The package's Info.plist is too large to be one.")
         }
+        // Offsets come from the server: each is checked against the file size in
+        // subtraction form, so a hostile value cannot overflow Int64.
+        guard entry.localHeaderOffset >= 0, entry.compressedSize >= 0, entry.localHeaderOffset <= size - 30 else {
+            throw Self.unreadable
+        }
         let header = try await range(entry.localHeaderOffset, length: 30)
         guard header.uint32(at: 0) == 0x0403_4B50 else { throw Self.unreadable }
         let dataStart = entry.localHeaderOffset + 30 + Int64(header.uint16(at: 26)) + Int64(header.uint16(at: 28))
+        guard dataStart <= size, entry.compressedSize <= size - dataStart else { throw Self.unreadable }
         let compressed = entry.compressedSize == 0 ? Data() : try await range(dataStart, length: entry.compressedSize)
 
         let plistData: Data
@@ -49,7 +55,13 @@ struct RemoteZipReader {
                                         provider: { position, size in
                                             let start = Int(position)
                                             return compressed.subdata(in: start..<min(start + size, compressed.count))
-                                        }, consumer: { inflated.append($0) })
+                                        }, consumer: { chunk in
+                                            // A deflate bomb would otherwise grow without bound.
+                                            guard inflated.count + chunk.count <= Int(Self.plistLimit) else {
+                                                throw Self.unreadable
+                                            }
+                                            inflated.append(chunk)
+                                        })
             } catch {
                 throw Self.unreadable
             }
@@ -69,36 +81,40 @@ struct RemoteZipReader {
     // MARK: Ranges
 
     private func fetchTail() async throws -> (Data, Int64, Int64) {
-        let response = try await get(range: "bytes=-\(Self.tailLength)")
+        let response = try await get(range: "bytes=-\(Self.tailLength)", maxBytes: Self.tailLength)
         guard let contentRange = ContentRange(response.header("Content-Range")), let start = contentRange.start,
-              let size = contentRange.total else { throw Self.unreadable }
+              let size = contentRange.total, start >= 0, start <= size,
+              Int64(response.body.count) <= size - start else { throw Self.unreadable }
         return (response.body, start, size)
     }
 
     private func range(_ start: Int64, length: Int64) async throws -> Data {
-        let response = try await get(range: "bytes=\(start)-\(start + length - 1)")
+        guard start >= 0, length > 0, length <= Self.directoryLimit else { throw Self.unreadable }
+        let (last, overflow) = start.addingReportingOverflow(length - 1)
+        guard !overflow else { throw Self.unreadable }
+        let response = try await get(range: "bytes=\(start)-\(last)", maxBytes: length)
         guard ContentRange(response.header("Content-Range"))?.start == start,
               Int64(response.body.count) == length else { throw Self.unreadable }
         return response.body
     }
 
-    private func get(range: String) async throws -> AppStoreHTTPResponse {
+    private func get(range: String, maxBytes: Int64) async throws -> AppStoreHTTPResponse {
         let request = AppStoreHTTPRequest(url: url, headers: ["Range": range, "Accept-Encoding": "identity",
                                                               "User-Agent": Store.userAgent])
-        let response: AppStoreHTTPResponse
+        // Apple's package host answers ranges with 206 (ipatool relies on it). The
+        // transport refuses another status or a longer body before reading it, so a
+        // server that sends the whole IPA instead is never buffered.
         do {
-            response = try await transport.send(request)
+            return try await transport.send(request, expectingStatus: 206, maxBodyBytes: Int(maxBytes))
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as URLError where error.code == .badServerResponse || error.code == .dataLengthExceedsMaximum {
+            throw Self.unreadable
         } catch {
             throw AppStoreError.server("Could not reach Apple: \(error.localizedDescription)")
         }
-        // Apple's package host answers ranges with 206 (ipatool relies on it); a 200
-        // would be the whole IPA, which this reader refuses rather than keeps.
-        guard response.statusCode == 206 else { throw Self.unreadable }
-        return response
     }
 
     // MARK: Central directory
@@ -115,22 +131,25 @@ struct RemoteZipReader {
             // ZIP64: the locator (20 bytes) points at the ZIP64 end of central directory record.
             let locator = position - 20
             guard locator >= 0, tail.uint32(at: locator) == 0x0706_4B50 else { throw Self.unreadable }
-            let recordOffset = Int64(tail.uint64(at: locator + 8))
+            guard let recordOffset = Int64(exactly: tail.uint64(at: locator + 8)), size >= 56,
+                  recordOffset <= size - 56 else { throw Self.unreadable }
             let record: Data
-            if recordOffset >= tailStart, recordOffset + 56 <= tailStart + Int64(tail.count) {
+            if recordOffset >= tailStart, recordOffset - tailStart <= Int64(tail.count) - 56 {
                 let start = Int(recordOffset - tailStart)
                 record = tail.subdata(in: start..<start + 56)
             } else {
                 record = try await range(recordOffset, length: 56)
             }
-            guard record.uint32(at: 0) == 0x0606_4B50 else { throw Self.unreadable }
-            directorySize = Int64(record.uint64(at: 40))
-            directoryOffset = Int64(record.uint64(at: 48))
+            guard record.uint32(at: 0) == 0x0606_4B50, let recordSize = Int64(exactly: record.uint64(at: 40)),
+                  let recordDirectory = Int64(exactly: record.uint64(at: 48)) else { throw Self.unreadable }
+            directorySize = recordSize
+            directoryOffset = recordDirectory
         }
-        guard directorySize > 0, directorySize <= Self.directoryLimit, directoryOffset + directorySize <= size else {
+        guard directorySize > 0, directorySize <= Self.directoryLimit, directoryOffset >= 0,
+              directoryOffset <= size - directorySize else {
             throw Self.unreadable
         }
-        if directoryOffset >= tailStart, directoryOffset + directorySize <= tailStart + Int64(tail.count) {
+        if directoryOffset >= tailStart, directoryOffset - tailStart <= Int64(tail.count) - directorySize {
             let start = Int(directoryOffset - tailStart)
             return tail.subdata(in: start..<start + Int(directorySize))
         }
@@ -171,16 +190,17 @@ struct RemoteZipReader {
                 guard body + length <= extra.count else { break }
                 if id == 0x0001 {
                     var cursor = body
+                    // A value past Int64.max becomes -1, which every later size check refuses.
                     if uncompressed == 0xFFFF_FFFF, cursor + 8 <= body + length {
-                        uncompressed = Int64(extra.uint64(at: cursor))
+                        uncompressed = Int64(exactly: extra.uint64(at: cursor)) ?? -1
                         cursor += 8
                     }
                     if compressed == 0xFFFF_FFFF, cursor + 8 <= body + length {
-                        compressed = Int64(extra.uint64(at: cursor))
+                        compressed = Int64(exactly: extra.uint64(at: cursor)) ?? -1
                         cursor += 8
                     }
                     if offset == 0xFFFF_FFFF, cursor + 8 <= body + length {
-                        offset = Int64(extra.uint64(at: cursor))
+                        offset = Int64(exactly: extra.uint64(at: cursor)) ?? -1
                     }
                 } else if id == 0x5455, length >= 5, extra[extra.startIndex + body] & 1 == 1 {
                     unixTime = extra.uint32(at: body + 1)
