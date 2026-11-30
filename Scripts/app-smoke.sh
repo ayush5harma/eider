@@ -228,7 +228,7 @@ check "the app quit and no process is left" test -z "$(pgrep -f "$EXE")"
 check "the snapshot status says ok" test "$(cat "$SNAP/snapshot.status" 2>/dev/null)" = ok
 check "the app never became the frontmost application" test "$STOLE_FOCUS" = 0
 APPSTORE_PAGES="appStore appstore-needs-tool appstore-signed-out appstore-sign-in appstore-sign-in-code \
-                appstore-results appstore-detail appstore-detail-paid appstore-detail-signed-in appstore-waiting \
+                appstore-results appstore-detail appstore-detail-paid appstore-detail-installed appstore-detail-signed-in appstore-waiting \
                 appstore-downloading appstore-finished"
 for name in library updates browse activity sources browse-detail browse-update \
             library-dark updates-dark browse-dark activity-dark sources-dark browse-detail-dark browse-update-dark \

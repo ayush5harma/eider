@@ -107,6 +107,8 @@ struct SnapshotRunner {
 
         store.selected = SnapshotAppStore.listings[2]
         try await write(window, named: "appstore-detail-paid" + suffix)
+        store.selected = SnapshotAppStore.listings[5]
+        try await write(window, named: "appstore-detail-installed" + suffix)
         store.selected = free
 
         // Each state of a request, from a stand-in bot that stops there.
