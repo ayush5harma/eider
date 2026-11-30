@@ -53,6 +53,8 @@ eider doctor com.example.app --settle 15           # an app that fails late
 eider scale com.example.app 115                    # interface size; no reinstall
 eider scale --all auto                             # every installed app on Auto
 eider uninstall com.example.app --remove-data      # to the Trash
+eider appstore search notes                        # Apple's public listings
+eider appstore get com.example.app --install       # a free app, through a Telegram bot
 ```
 
 Useful `install` options: `--dest <folder>` (default `/Applications`),
@@ -76,15 +78,22 @@ workaround, so please report it (see "Adding a quirk row" in
 Sources can be in the AltStore or the PlayCover format; see
 [docs/SOURCES.md](docs/SOURCES.md). Eider ships no sources.
 
+`eider appstore` searches the App Store and, for an app the store lists as
+free, asks a third-party Telegram bot for a decrypted IPA from your own
+Telegram account; see [docs/APPSTORE.md](docs/APPSTORE.md), which also says
+what is not proved yet.
+
 ## The app
 
-`Eider.app` is laid out like the Mac App Store and has five places: Library
+`Eider.app` is laid out like the Mac App Store and has six places: Library
 (a grid of what you installed), Updates (every installed app a source has a
 newer version of, with its release notes, Update and Update All; the count
 shows on the sidebar and the Dock icon), Browse (the apps your sources offer,
 each with a product page: screenshots, What's New, information and version
-history), Activity (downloads and installs, one ring each) and Sources (add,
-refresh and remove them). Updates are matched to the entry an app was
+history), App Store (search Apple's listings and get a free app through a
+Telegram bot, after signing in to Telegram once;
+[docs/APPSTORE.md](docs/APPSTORE.md)), Activity (downloads and installs, one
+ring each) and Sources (add, refresh and remove them). Updates are matched to the entry an app was
 installed from, even when the source lists it under another id than the app
 has, and sources older than six hours are fetched again in the background
 when the app opens. Dropping an `.ipa` on
@@ -165,7 +174,9 @@ cannot defeat the keychain shim.
 
 ## What does not work
 
-- Encrypted IPAs (App Store downloads) are refused. Eider decrypts nothing.
+- Encrypted IPAs (App Store downloads) are refused. Eider decrypts nothing;
+  the App Store section asks a third-party Telegram bot for a decrypted copy
+  of a free app, and that part is not yet proved against the bot.
 - Push notifications, iCloud and in-app purchase need a real signature and
   entitlements; under an ad hoc signature they do not work.
 - App extensions are outside the shims (`--remove-extensions` drops them,
