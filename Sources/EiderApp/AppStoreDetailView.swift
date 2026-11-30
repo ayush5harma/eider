@@ -63,13 +63,20 @@ struct AppStoreDetailView: View {
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
         case .finished(let download):
-            HStack(spacing: 12) {
-                Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([download.ipa])
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Button("Install on This Mac") { store.install(download) }
+                        .primaryActionStyle().controlSize(.large)
+                        .accessibilityLabel("Install \(app.name) on this Mac")
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([download.ipa])
+                    }
+                    .rowActionStyle()
+                    Label("Downloaded \(download.displayVersion)", systemImage: "checkmark.circle.fill")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                .primaryActionStyle().controlSize(.large)
-                Label("Downloaded \(download.displayVersion)", systemImage: "checkmark.circle.fill")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text(AppleIPAInstaller.explanation)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 6) {
