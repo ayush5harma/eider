@@ -1,5 +1,6 @@
 import AppKit
 import EiderKit
+import SwiftUI
 
 /// `--snapshot <dir>`: a verification aid, not a feature. Once the window is
 /// up it shows each section, renders the window's content view to a PNG and
@@ -59,6 +60,7 @@ struct SnapshotRunner {
             model.selection = section
             try await write(window, named: section.rawValue + suffix)
         }
+        try await writeAppStorePages(window, suffix: suffix)
         model.selection = .browse
         await model.settleBrowse()
         model.selectedAppID = model.browseResults.first?.id
@@ -70,6 +72,62 @@ struct SnapshotRunner {
             model.selectedAppID = update.id
             try await write(window, named: "browse-update" + suffix)
         }
+    }
+
+    /// The App Store section in each state worth looking at. A sheet is a
+    /// window of its own, which `cacheDisplay` of the main window never draws,
+    /// so the sign-in sheet's content is rendered by itself.
+    private func writeAppStorePages(_ window: NSWindow, suffix: String) async throws {
+        let store = model.appStore
+        model.selection = .appStore
+        store.selected = nil
+        store.query = ""
+
+        store.downloaderProvider = { nil }
+        await store.refreshAccount()
+        try await write(window, named: "appstore-needs-ipatool" + suffix)
+
+        let fake = SnapshotAppStore.Downloader()
+        store.downloaderProvider = { fake }
+        await store.refreshAccount()
+        try await write(window, named: "appstore-signed-out" + suffix)
+
+        store.query = "notes"
+        for _ in 0..<40 where store.search == .searching { try await Task.sleep(for: .milliseconds(50)) }
+        try await write(window, named: "appstore-results" + suffix)
+
+        let free = SnapshotAppStore.apps[0]
+        store.selected = free
+        try await write(window, named: "appstore-detail" + suffix)
+
+        let signedIn = SnapshotAppStore.Downloader(signedIn: true)
+        store.downloaderProvider = { signedIn }
+        await store.refreshAccount()
+        try await write(window, named: "appstore-detail-signed-in" + suffix)
+
+        store.selected = SnapshotAppStore.apps[2]
+        try await write(window, named: "appstore-detail-paid" + suffix)
+
+        store.selected = free
+        store.requestGet(free)
+        store.confirmGet()
+        for _ in 0..<40 where store.downloads[free.id] == .downloading(0) { try await Task.sleep(for: .milliseconds(50)) }
+        try await write(window, named: "appstore-downloading" + suffix)
+        store.cancelDownload(free)
+
+        try renderSheet(SignInSheet(store: store), named: "appstore-sign-in" + suffix, in: window)
+
+        store.selected = nil
+        store.query = ""
+    }
+
+    private func renderSheet<V: View>(_ content: V, named name: String, in window: NSWindow) throws {
+        let host = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let page = Self.render(host, in: window),
+              let png = page.representation(using: .png, properties: [:]) else { throw SnapshotError.cannotRender(name) }
+        try png.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
     }
 
     /// `EIDER_SCROLL_BENCH=<frames>`: after the pictures, scroll Browse that
