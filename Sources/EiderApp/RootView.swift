@@ -55,6 +55,7 @@ struct RootView: View {
         case .library: LibraryView(model: model)
         case .updates: UpdatesView(model: model)
         case .browse: BrowseView(model: model)
+        case .appStore: AppStoreView(model: model)
         case .activity: ActivityView(model: model, activity: model.activity)
         case .sources: SourcesView(model: model)
         }
@@ -85,6 +86,7 @@ struct RootView: View {
         case .library: return "square.grid.2x2"
         case .updates: return "arrow.down.app"
         case .browse: return "storefront"
+        case .appStore: return "bag"
         case .activity: return "arrow.down.circle"
         case .sources: return "tray.2"
         }
