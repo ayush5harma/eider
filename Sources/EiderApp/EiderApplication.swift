@@ -7,7 +7,8 @@ import SwiftUI
 /// window draws.
 @MainActor
 enum Shared {
-    static let model = AppModel()
+    /// A snapshot run swaps the App Store section's network and ipatool for stand-ins.
+    static let model = AppModel(appStore: SnapshotRunner.directory(from: CommandLine.arguments) == nil ? nil : SnapshotAppStore.model())
     static let snapshotDirectory = SnapshotRunner.directory(from: CommandLine.arguments)
 }
 
