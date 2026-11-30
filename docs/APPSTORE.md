@@ -81,7 +81,13 @@ The app binaries are not touched.
 
 App Store binaries are FairPlay-encrypted, and the sinf is the licence that lets one Apple Account's devices run them. Eider keeps the package exactly as the App Store would install it and never decrypts it or re-signs it: re-signing breaks the App Store signature the licence is checked against, and decrypting is not something Eider does. Such an IPA runs only on a device signed in to the same Apple Account.
 
-Not built yet: installing these IPAs on the Mac. The owner chose to try running them on the Mac unmodified, which Apple allows only for iPhone and iPad apps whose developers let them run on Apple silicon Macs. The current Mac install path refuses encrypted IPAs (README, "Encrypted IPAs (App Store downloads) are refused").
+## Installing on the Mac
+
+macOS 27 ships Apple's own installer for iPhone and iPad apps: `/System/Library/CoreServices/Applications/iOS App Installer.app` (`com.apple.IPAInstaller`), the registered owner of the `.ipa` type. When a download finishes, Eider opens the IPA in it (`AppleIPAInstaller`, which runs `open -b com.apple.IPAInstaller <ipa>`), exactly as downloaded. Apple's installer checks the licence and whether the developer lets the app run on Apple silicon Macs, installs it, and shows its own result. Eider does not decrypt, re-sign or unpack the package, and its own Mac install path still refuses encrypted IPAs (README, "Encrypted IPAs (App Store downloads) are refused").
+
+The App Store's public lookup does not say whether an app may run on a Mac (checked 2026-11-30: no Mac entry in `supportedDevices` for four apps), so Eider cannot tell before the download; Apple's installer decides. The finished download offers "Install on This Mac" again and "Show in Finder"; the CLI has `eider appstore download <bundle id> --install`.
+
+Not yet proven with a real App Store IPA: that needs the owner's sign-in. Open: whether the Mac must use the same Apple Account in the App Store as the one that downloaded the app.
 
 ## What Eider stores
 
@@ -109,4 +115,4 @@ Not built yet: installing these IPAs on the Mac. The owner chose to try running 
 
 ## The Mac app's App Store section
 
-`AppStoreModel` (EiderKit) holds the state and `AppStoreView` / `AppStoreDetailView` (EiderApp) draw it. Search and the product page use `AppStoreClient` and need no account. Sign-in and Get go through an injected `AppStoreDownloading` (the ipatool driver); with no ipatool installed the section says so and shows `IPATool.installHint` and never installs anything. The password is passed to `beginSignIn` as an argument and cleared from the sheet at once; a free app's Get asks first, then passes `acquireLicense: true`; a paid app's Get is disabled and points to the App Store. A finished download is shown with "Show in Finder" and handed to `AppModel.installAppStoreDownload`, which is a deliberate no-op until the install path is decided. `Scripts/app-smoke.sh` draws the section in each state with stand-ins (`SnapshotAppStore.swift`), so no network or account is involved.
+`AppStoreModel` (EiderKit) holds the state and `AppStoreView` / `AppStoreDetailView` (EiderApp) draw it. Search and the product page use `AppStoreClient` and need no account. Sign-in and Get go through an injected `AppStoreDownloading` (the ipatool driver); with no ipatool installed the section says so and shows `IPATool.installHint` and never installs anything. The password is passed to `beginSignIn` as an argument and cleared from the sheet at once; a free app's Get asks first, then passes `acquireLicense: true`; a paid app's Get is disabled and points to the App Store. A finished download is handed to `AppModel.installAppStoreDownload`, which opens it in Apple's iOS App Installer ("Installing on the Mac"), and is shown with "Install on This Mac" and "Show in Finder". `Scripts/app-smoke.sh` draws the section in each state with stand-ins (`SnapshotAppStore.swift`), so no network or account is involved.
