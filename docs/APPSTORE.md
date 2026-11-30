@@ -6,11 +6,44 @@ The client is the `EiderAppStore` SwiftPM target: `AppStoreClient` behind the `A
 
 ## The state of things (2026-11-30)
 
-**Only search and lookup work today.** Since November 2026 Apple's App Store answers sign-in only when the request carries a FairPlay "SAP" action signature over its body and anisette/AMD headers, and answers download requests only with an AMD proof (ipatool issue #642, fixed in ipatool 2.8.0 on 2026-11-08). Nothing outside Apple's own binaries makes those: ipatool downloads AppleMediaServices, ADI and FairPlay from a macOS 27 restore image and runs them under the Unicorn CPU emulator. That is not a protocol and is not ported.
+Since November 2026 Apple answers App Store sign-in only when the request carries a FairPlay "SAP" action signature over its body and anisette/AMD headers, and answers downloads only with an AMD proof (ipatool issue #642, fixed in ipatool 2.8.0 on 2026-11-08). ipatool makes them by running AppleMediaServices, ADI and FairPlay from a macOS 27 restore image under the Unicorn CPU emulator. Eider does not port that: it would mean shipping and running Apple's binaries.
 
-So `AppStoreClient` implements every flow as plain HTTP, and when Apple asks for a proof it throws `AppStoreError.deviceProofRequired` instead of retrying or guessing. Sign-in, licences, versions and downloads will end there until something supplies the proof. The seam for it is `AppStoreDeviceProof` (one method: headers for a request); Eider ships no implementation.
+So Eider for Mac splits the work:
 
-A possible route on the Mac, not built or tried here: a contributor in #642 reported getting the AMD headers on macOS 26.5 from AppleMediaServices' `AMSAnisette` (`_headersForRequest:account:type:` with type 2). The SAP signature has no such route that we know of.
+- **Browsing is native.** `AppStoreClient` searches and looks apps up over plain HTTPS. No account, no proof, nothing to install.
+- **Signing in and downloading drive ipatool** (`Sources/EiderAppStore/IPATool.swift`, `IPATool+Driver.swift`), the copy the user installed with `brew install majd/repo/ipatool`. Eider ships no ipatool and no Apple code.
+
+`AppStoreClient`'s own sign-in, licence, version and download flows are kept, and still throw `AppStoreError.deviceProofRequired` when Apple asks for a proof; the app and CLI do not call them.
+
+## Why ipatool
+
+Before choosing, we tested whether this Mac's own frameworks would make the proofs for Eider (macOS 27.3, 2026-11-30, from an ordinary unentitled process):
+
+- **The SAP signature: yes.** AppleMediaServices' `AMSMescalFairPlay` completed Apple's setup handshake (the `sign-sap-setup-cert` certificate, one exchange with `sign-sap-setup`) and signed data, giving a 501-byte `X-Apple-ActionSignature`.
+- **The AMD proof: no.** `AMSAnisette` (type 2) gets it from the `adid` daemon, which refuses a caller without Apple's private ADI entitlement (it logs "CNE! Client Process Path"; AMS reports error -45070). AuthKit's anisette service (`com.apple.ak.anisette.xpc`) likewise drops the connection. Only Apple-signed apps carry those entitlements, and Eider does not work around the check.
+
+Sign-in and download need both proofs, so the native route stops at the AMD proof. ipatool is the owner's chosen way past it.
+
+## How Eider drives ipatool
+
+- `IPATool.locate()` looks on PATH, then in the Homebrew, MacPorts and Nix directories, because a GUI app gets launchd's short PATH.
+- `account`, `logout` and `download` run `--non-interactive --format json`; the last JSON line with `success` is the result.
+- **Sign-in** runs ipatool interactive with its stdin on a pseudo-terminal, echo off. ipatool reads the password with `term.MakeRaw`, which fails on a pipe. Eider answers each prompt only once it has appeared (ipatool reads each with a fresh `bufio.Reader`, which would swallow an answer sent early). The email and password never go on ipatool's command line, where `ps` could show them, and Eider zeroes the bytes after writing them. When Apple sends a code, the sign-in pauses at `.needsCode` until the code is typed. The first sign-in on a Mac can take minutes while ipatool prepares its components.
+- **Download** passes an explicit `.ipa` path, so the `.tmp` ipatool downloads into is known; its size against the app's size from the lookup is the progress. `--purchase`, which gets a free app's licence and adds it to the account's purchases, is passed only when the person asks. Paid apps are never bought.
+- ipatool's messages become `AppStoreError`; `AppStoreError.code` and `.message` give the CLI and the app one wording.
+
+## The CLI
+
+```
+eider appstore search signal --country US
+eider appstore info org.whispersystems.signal
+eider appstore login            # asks for the email, password (no echo) and any code
+eider appstore account
+eider appstore download org.whispersystems.signal --output ~/Downloads [--get] [--version <id>]
+eider appstore logout
+```
+
+`login` has no `--password` option, since a password on a command line is visible to every local process and kept in shell history. It reads the password with `readpassphrase` from the terminal and refuses to run without one. `download --get` is refused for a paid app.
 
 ## How each flow works
 
@@ -48,17 +81,17 @@ The app binaries are not touched.
 
 App Store binaries are FairPlay-encrypted, and the sinf is the licence that lets one Apple Account's devices run them. Eider keeps the package exactly as the App Store would install it and never decrypts it or re-signs it: re-signing breaks the App Store signature the licence is checked against, and decrypting is not something Eider does. Such an IPA runs only on a device signed in to the same Apple Account.
 
-TODO (owner): how the Mac app installs these IPAs is still being decided. The Mac install path refuses encrypted IPAs today (README, "Encrypted IPAs (App Store downloads) are refused").
+Not built yet: installing these IPAs on the Mac. The owner chose to try running them on the Mac unmodified, which Apple allows only for iPhone and iPad apps whose developers let them run on Apple silicon Macs. The current Mac install path refuses encrypted IPAs (README, "Encrypted IPAs (App Store downloads) are refused").
 
 ## What Eider stores
 
-- The `AppStoreAccount` value, as one Keychain item kept by the Mac app: email, name, DSID, storefront, country and `session`. The session is JSON holding the password token, pod, the GUID used at sign-in and Apple's cookies.
-- Never the password. A two-factor code is used once.
-- The client never logs. Error messages carry no token, cookie or password.
+- Nothing about the account. ipatool keeps its session in the macOS Keychain and its state in its own folder; `eider appstore logout` (ipatool `auth revoke`) removes the session.
+- Never the password. It passes from Eider's field or the terminal to ipatool's pseudo-terminal and is not logged, saved or put in an error message. A two-factor code is used once.
+- Downloads go where the person says: the folder given to the CLI, or the Mac app's downloads folder.
 
 ## Limits found
 
-- Sign-in, licences, versions and downloads need the device proof above.
+- Sign-in and downloads need ipatool. Version history is not shown yet: listing versions needs a signed-in account.
 - A country-mismatch answer to a licence request is retried with Apple's storefront, but the contract has no way to hand the corrected storefront back, so it is corrected again on the next call.
 - New App Store terms cannot be accepted here: accept them in the App Store app.
 - An unpinned download that Apple answers empty is reported as unavailable; ipatool would look the current version up in the catalog and try redownload.
@@ -68,5 +101,7 @@ TODO (owner): how the Mac app installs these IPAs is still being decided. The Ma
 
 - `swift test --filter EiderAppStore`: canned answers for every flow, the patch on synthetic IPAs, and the real URLSession transport through a URLProtocol stub (redirects not followed, resume, restart, a 416 at the end, a short body, bounded range reads).
 - `EIDER_APPSTORE_LIVE=1 swift test --filter LiveSearchTests` queries the public search API only; it never signs in.
-- Measured 2026-11-30 on the personal Mac: the XCTest runner and any newly compiled unsigned binary time out on every connection, while curl and the `swift` interpreter connect. The live search was run through the interpreter with the module's sources and found Signal (US search; IN lookup gave id 874139669, 252 MB). The bag that day listed `https://auth.itunes.apple.com/auth/v1/native` and SAP version 200; the storefront bag mapped 143467-2,29 to IN and 143441-1,29 to US.
-- Not run against Apple: sign-in, licence, versions, version details and download. Only the owner signs in, with his own account.
+- Measured 2026-11-30 on the personal Mac: the XCTest runner timed out on every connection while curl and the `swift` interpreter connected. Later that day a fresh `swift build` of the `eider` CLI reached the App Store (search and info worked), so the block does not cover every new binary. The live search was run through the interpreter with the module's sources and found Signal (US search; IN lookup gave id 874139669, 252 MB). The bag that day listed `https://auth.itunes.apple.com/auth/v1/native` and SAP version 200; the storefront bag mapped 143467-2,29 to IN and 143441-1,29 to US.
+- `swift test --filter EiderAppStoreTests.IPAToolDriverTests`: 12 tests against a stand-in ipatool script, including that credentials reach it through the terminal and never in argv.
+- Checked against the real ipatool 2.8.1: it reaches its password prompt on Eider's pseudo-terminal, so raw mode works (stopped there; nothing sent to Apple). The CLI's `download` was run end to end against a stand-in ipatool with live lookups.
+- Not yet run against Apple: a real sign-in and download. Only the owner signs in, with their own account.
