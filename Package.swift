@@ -76,10 +76,11 @@ let package = Package(
             name: "eider",
             dependencies: [
                 "EiderKit",
+                "EiderAppStore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
-        .executableTarget(name: "EiderApp", dependencies: ["EiderKit"]),
+        .executableTarget(name: "EiderApp", dependencies: ["EiderKit", "EiderAppStore"]),
         .testTarget(name: "EiderKitTests", dependencies: ["EiderKit"], exclude: ["Fixtures"]),
         .testTarget(name: "EiderCLITests", dependencies: ["eider", "EiderKit"]),
         .testTarget(name: "EiderSignTests", dependencies: ["EiderSign"]),
