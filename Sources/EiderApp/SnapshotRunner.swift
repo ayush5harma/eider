@@ -115,6 +115,24 @@ struct SnapshotRunner {
         try await write(window, named: "appstore-downloading" + suffix)
         store.cancelDownload(free)
 
+        // The finished state. A picture must not open Apple's installer, and
+        // the stand-in names a file that does not exist, so the hand-off is
+        // taken out for the rest of the run (the pass is drawn twice).
+        store.onDownloaded = nil
+        // Get is refused while the cancelled download is still unwinding.
+        for _ in 0..<40 where store.downloads[free.id] != nil { try await Task.sleep(for: .milliseconds(50)) }
+        let finishing = SnapshotAppStore.Downloader(signedIn: true, finishes: true)
+        store.downloaderProvider = { finishing }
+        await store.refreshAccount()
+        store.requestGet(free)
+        store.confirmGet()
+        for _ in 0..<40 {
+            if case .finished = store.downloads[free.id] { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await write(window, named: "appstore-finished" + suffix)
+        store.dismissDownload(free)
+
         try renderSheet(SignInSheet(store: store), named: "appstore-sign-in" + suffix, in: window)
 
         store.selected = nil
