@@ -76,9 +76,12 @@ the options it was installed with. Update All runs them one after another.
 An app that came from the App Store section is offered its App Store update
 even when a source lists the same bundle id.
 
-Not covered: `eider list` and `eider update` on the command line look at
-sources only. For an App Store app, run `eider appstore get <id> --install`
-again.
+`eider list` and `eider update` do the same on the command line: `list`
+reads Apple's current listing for each App Store app (one request per app,
+none when no such app is installed) and marks a newer version, and
+`update <bundle-id>` or `update --all` asks the bot and installs over the
+app. `eider appstore get <id> --install` on an installed app also updates it
+in place.
 
 ## Command line
 
@@ -110,6 +113,13 @@ Measured on macOS 27.3 with tdl 0.20.4:
 - The sign-in conversation, the send, the chat reading, the download and the
   queue against a stand-in for tdl (`TelegramToolTests`) and a stand-in
   bridge (`AppStoreModelTests`, `DecryptBotTests`).
+- The whole command-line path against a stand-in for tdl that answers every
+  request with the open-source iSH 1.3.2 IPA, and Apple's live listing:
+  `appstore get app.ish.iSH --install` installed it and recorded
+  `https://apps.apple.com/in/app/id1436902243` as its origin; with the
+  library's record set back to 1.3.0, `eider list` showed `-> 1.3.2` and
+  `eider update --all` fetched and installed it; `eider open` found it
+  running.
 - The section's pages and the sign-in sheet, drawn by `--snapshot`.
 
 Not measured yet, because no Telegram account was signed in while this was

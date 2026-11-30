@@ -53,14 +53,6 @@ extension CommonOptions {
     }
 }
 
-private func requireTool() throws -> TelegramTool {
-    guard let tool = TelegramTool.locate() else {
-        throw OperationFailure(code: "appstore.tdl_missing",
-                               message: "tdl is not installed. Run `eider appstore telegram setup` to download it into Eider's folder.")
-    }
-    return tool
-}
-
 /// How a listing is shown by `search` and `info`.
 struct StoreListingRow: Encodable {
     let id: Int64
@@ -186,31 +178,17 @@ struct AppStoreGetCommand: AsyncParsableCommand {
 
     func run() async throws {
         try await common.appStore { out in
-            let tool = try requireTool()
             let listing = try await storeListing(named: app, countryCode: storefront.code)
             let directory = output.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
-                ?? EiderPaths().telegram.appendingPathComponent("IPAs", isDirectory: true)
-            let json = common.json
-            let fetched = try await DecryptBot(bridge: tool).fetch(listing, into: directory) { progress in
-                guard !json else { return }
-                switch progress {
-                case .sending: writeError("Asking @\(DecryptBot.username) for \(listing.name) ...")
-                case .waiting(let words?): writeError("Bot: \(words)")
-                case .waiting(nil): writeError("Sent. Waiting for the bot ...")
-                case .downloading(let fraction) where fraction == 0: writeError("Downloading ...")
-                case .downloading: break
-                }
-            }
+            let fetched = try await StoreCLI.fetch(listing, into: directory, quiet: common.json)
             guard install else {
                 out.result(Payload(bundleID: listing.bundleID, file: fetched.ipa.path, app: nil),
                            text: "Saved \(fetched.ipa.path)\nInstall it with: eider install \"\(fetched.ipa.path)\"")
                 return
             }
-            // The listing's address is recorded as where the app came from, as the Mac app does.
-            var options = InstallOptions()
-            options.sourceURL = listing.requestURL
-            options.origin = StoreOrigin.origin(for: listing)
-            let app = try await AppOperations().install(localIPA: fetched.ipa, options: options, onEvent: out.progressHandler())
+            // Getting an installed app again updates it in place, keeping its options and data.
+            let installed = try await AppOperations().library.app(bundleID: listing.bundleID)
+            let app = try await StoreCLI.install(fetched, listing: listing, replacing: installed, output: out)
             out.result(Payload(bundleID: listing.bundleID, file: fetched.ipa.path, app: app), text: "Installed \(app.path.path)")
         }
     }
@@ -275,7 +253,7 @@ struct TelegramLoginCommand: AsyncParsableCommand {
 
     func run() async throws {
         try await common.appStore { output in
-            let tool = try requireTool()
+            let tool = try StoreCLI.requireTool()
             // tdl prompts on this terminal itself: Eider sees none of what is typed.
             let process = Process()
             process.executableURL = tool.executable
@@ -304,7 +282,7 @@ struct TelegramLogoutCommand: AsyncParsableCommand {
 
     func run() async throws {
         try await common.appStore { output in
-            try await requireTool().signOut()
+            try await StoreCLI.requireTool().signOut()
             output.result(text: "Signed out on this Mac. The session stays listed under Devices in Telegram until you end it there.")
         }
     }

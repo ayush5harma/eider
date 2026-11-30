@@ -24,7 +24,10 @@ struct ListCommand: AsyncParsableCommand {
         try await common.guarded { output in
             let operations = AppOperations()
             let apps = try await operations.library.all()
-            let updates = Dictionary(uniqueKeysWithValues: try await operations.availableUpdates().map { ($0.installed.bundleID, $0) })
+            // Apps from the App Store section are checked against Apple's current listing.
+            let store = StoreUpdateChecker.offers(installed: apps, listings: await StoreCLI.listings(installed: apps))
+            let offers = StoreUpdateChecker.merge(catalog: try await operations.availableUpdates(), store: store, installed: apps)
+            let updates = Dictionary(uniqueKeysWithValues: offers.map { ($0.installed.bundleID, $0) })
             let rows = apps.map { app in
                 Row(app: app, update: updates[app.bundleID].map {
                     UpdateInfo(version: $0.version.version, build: $0.version.build, source: $0.sourceURL.absoluteString)
