@@ -101,7 +101,12 @@ Not built yet: installing these IPAs on the Mac. The owner chose to try running 
 
 - `swift test --filter EiderAppStore`: canned answers for every flow, the patch on synthetic IPAs, and the real URLSession transport through a URLProtocol stub (redirects not followed, resume, restart, a 416 at the end, a short body, bounded range reads).
 - `EIDER_APPSTORE_LIVE=1 swift test --filter LiveSearchTests` queries the public search API only; it never signs in.
+
 - Measured 2026-11-30 on the personal Mac: the XCTest runner timed out on every connection while curl and the `swift` interpreter connected. Later that day a fresh `swift build` of the `eider` CLI reached the App Store (search and info worked), so the block does not cover every new binary. The live search was run through the interpreter with the module's sources and found Signal (US search; IN lookup gave id 874139669, 252 MB). The bag that day listed `https://auth.itunes.apple.com/auth/v1/native` and SAP version 200; the storefront bag mapped 143467-2,29 to IN and 143441-1,29 to US.
 - `swift test --filter EiderAppStoreTests.IPAToolDriverTests`: 12 tests against a stand-in ipatool script, including that credentials reach it through the terminal and never in argv.
 - Checked against the real ipatool 2.8.1: it reaches its password prompt on Eider's pseudo-terminal, so raw mode works (stopped there; nothing sent to Apple). The CLI's `download` was run end to end against a stand-in ipatool with live lookups.
 - Not yet run against Apple: a real sign-in and download. Only the owner signs in, with their own account.
+
+## The Mac app's App Store section
+
+`AppStoreModel` (EiderKit) holds the state and `AppStoreView` / `AppStoreDetailView` (EiderApp) draw it. Search and the product page use `AppStoreClient` and need no account. Sign-in and Get go through an injected `AppStoreDownloading` (the ipatool driver); with no ipatool installed the section says so and shows `IPATool.installHint` and never installs anything. The password is passed to `beginSignIn` as an argument and cleared from the sheet at once; a free app's Get asks first, then passes `acquireLicense: true`; a paid app's Get is disabled and points to the App Store. A finished download is shown with "Show in Finder" and handed to `AppModel.installAppStoreDownload`, which is a deliberate no-op until the install path is decided. `Scripts/app-smoke.sh` draws the section in each state with stand-ins (`SnapshotAppStore.swift`), so no network or account is involved.

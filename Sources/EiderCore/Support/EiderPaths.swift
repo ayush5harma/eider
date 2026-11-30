@@ -29,6 +29,8 @@ public struct EiderPaths: Sendable {
     /// First-seen SHA-256 per download URL (Downloads module).
     public var hashesFile: URL { home.appendingPathComponent("hashes.json") }
     public var downloads: URL { home.appendingPathComponent("Downloads", isDirectory: true) }
+    /// IPAs downloaded from the App Store, kept as Apple served them.
+    public var appStoreDownloads: URL { home.appendingPathComponent("App Store Downloads", isDirectory: true) }
     public var cache: URL { home.appendingPathComponent("Cache", isDirectory: true) }
 
     public func ensure() throws {
