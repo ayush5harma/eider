@@ -43,12 +43,18 @@ enum SnapshotAppStore {
     }
 
     /// Signed in only when told to. A download stops at 40% and waits to be
-    /// cancelled, so the progress state can be drawn.
+    /// cancelled, so the progress state can be drawn; one that `finishes`
+    /// returns at once, naming a file that is never written, so the finished
+    /// state can be drawn too.
     final class Downloader: AppStoreDownloading, @unchecked Sendable {
         private let lock = NSLock()
         private var signedIn: Bool
+        private let finishes: Bool
 
-        init(signedIn: Bool = false) { self.signedIn = signedIn }
+        init(signedIn: Bool = false, finishes: Bool = false) {
+            self.signedIn = signedIn
+            self.finishes = finishes
+        }
 
         func account() async throws -> IPAToolAccount? { lock.withLock { signedIn } ? SnapshotAppStore.account : nil }
         func beginSignIn(email: String, password: String) async throws -> (IPAToolSignInStep, IPAToolSignInSession?) {
@@ -60,6 +66,11 @@ enum SnapshotAppStore {
             _ app: AppStoreApp, externalVersionID: String?, acquireLicense: Bool, into directory: URL,
             progress: @escaping @Sendable (Double) -> Void
         ) async throws -> AppStoreDownload {
+            if finishes {
+                return AppStoreDownload(
+                    ipa: directory.appendingPathComponent("\(app.bundleID).ipa"), bundleID: app.bundleID,
+                    displayVersion: app.version ?? "", externalVersionID: "")
+            }
             progress(0.4)
             try await Task.sleep(for: .seconds(600))
             throw CancellationError()

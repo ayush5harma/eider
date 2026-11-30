@@ -236,6 +236,9 @@ struct AppStoreDownloadCommand: AsyncParsableCommand {
     @Option(help: "The folder to save the IPA in (default: the current folder).")
     var output: String?
 
+    @Flag(help: "Then open the IPA in Apple's iOS App Installer, which installs it if the app may run on a Mac.")
+    var install = false
+
     @OptionGroup var storefront: StorefrontOption
     @OptionGroup var common: CommonOptions
 
@@ -251,6 +254,7 @@ struct AppStoreDownloadCommand: AsyncParsableCommand {
         let bundleID: String
         let version: String
         let externalVersionID: String?
+        let openedInInstaller: Bool
     }
 
     func run() async throws {
@@ -270,9 +274,13 @@ struct AppStoreDownloadCommand: AsyncParsableCommand {
                 guard showProgress, let step = tenths.next(fraction) else { return }
                 writeError("  \(step * 10)%")
             }
+            if install { try AppleIPAInstaller.open(result.ipa) }
             let payload = Payload(path: result.ipa.path, bundleID: result.bundleID, version: result.displayVersion,
-                                  externalVersionID: result.externalVersionID.isEmpty ? nil : result.externalVersionID)
-            report.result(payload, text: "Saved \(app.name) \(result.displayVersion) to \(result.ipa.path)")
+                                  externalVersionID: result.externalVersionID.isEmpty ? nil : result.externalVersionID,
+                                  openedInInstaller: install)
+            var text = "Saved \(app.name) \(result.displayVersion) to \(result.ipa.path)"
+            if install { text += "\nOpened it in Apple's iOS App Installer. \(AppleIPAInstaller.explanation)" }
+            report.result(payload, text: text)
         }
     }
 }

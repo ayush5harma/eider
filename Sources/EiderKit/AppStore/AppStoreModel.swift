@@ -303,6 +303,12 @@ public final class AppStoreModel {
         downloadTasks[app.id]?.cancel()
     }
 
+    /// Hands a finished download on again: the "Install on This Mac" button, for
+    /// when Apple's installer was closed or the first hand-off failed.
+    public func install(_ download: AppStoreDownload) {
+        onDownloaded?(download)
+    }
+
     /// Clears a failed or finished row so Get is offered again.
     public func dismissDownload(_ app: AppStoreApp) {
         if case .downloading = downloads[app.id] { return }
