@@ -72,6 +72,7 @@ public final class AppModel {
     public internal(set) var settings: AppSettings
 
     public let activity: ActivityModel
+    public let appStore: AppStoreModel
 
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let paths: EiderPaths
@@ -79,16 +80,23 @@ public final class AppModel {
 
     public init(
         paths: EiderPaths = EiderPaths(), backend: AppBackend? = nil,
-        releaseCheck: ReleaseCheck = ReleaseCheck()
+        releaseCheck: ReleaseCheck = ReleaseCheck(), appStore: AppStoreModel? = nil
     ) {
         let backend = backend ?? LiveBackend(paths: paths)
         self.paths = paths
         self.backend = backend
         self.releaseChecker = releaseCheck
         self.settings = AppSettings.load(from: paths)
+        self.appStore = appStore ?? AppStoreModel(paths: paths)
         var reload: (@MainActor () -> Void)?
         self.activity = ActivityModel(backend: backend, onFinished: { _ in reload?() })
         reload = { [weak self] in Task { await self?.reload() } }
+        // A fetched IPA goes to the same options sheet as any other install;
+        // nothing installs until the person confirms there.
+        self.appStore.onFetched = { [weak self] fetched in
+            guard let self, self.pendingInstall == nil else { return }
+            self.requestInstall(.localIPA(fetched.ipa))
+        }
     }
 
     // MARK: Loading

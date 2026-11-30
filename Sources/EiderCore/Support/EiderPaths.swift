@@ -30,6 +30,9 @@ public struct EiderPaths: Sendable {
     public var hashesFile: URL { home.appendingPathComponent("hashes.json") }
     public var downloads: URL { home.appendingPathComponent("Downloads", isDirectory: true) }
     public var cache: URL { home.appendingPathComponent("Cache", isDirectory: true) }
+    /// The Telegram tool Eider drives for the App Store section, its sign-in
+    /// and the IPAs it fetched (docs/APPSTORE.md). Mac only.
+    public var telegram: URL { home.appendingPathComponent("Telegram", isDirectory: true) }
 
     public func ensure() throws {
         for directory in [home, downloads, cache] {
