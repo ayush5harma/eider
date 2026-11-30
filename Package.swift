@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "EiderSign", targets: ["EiderSign"]),
         .library(name: "EiderInstall", targets: ["EiderInstall"]),
         .library(name: "EiderPairing", targets: ["EiderPairing"]),
+        .library(name: "EiderAppStore", targets: ["EiderAppStore"]),
         .library(name: "EiderKit", targets: ["EiderKit"]),
         .executable(name: "eider", targets: ["eider"]),
         .executable(name: "EiderApp", targets: ["EiderApp"]),
@@ -63,6 +64,12 @@ let package = Package(
         // Pairing mode: install through the iPhone's own installation service over
         // RemotePairing (LocalDevVPN), with no manifest server. docs/IOS.md, "Pairing mode".
         .target(name: "EiderPairing", dependencies: ["IDeviceFFI"]),
+        // App Store downloads for Eider for iOS: a Swift port of ipatool's App Store
+        // protocol (majd/ipatool, MIT). docs/IOS.md, "App Store downloads".
+        .target(
+            name: "EiderAppStore",
+            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+        ),
         .target(name: "EiderKit", dependencies: ["EiderCore"]),
         .executableTarget(
             name: "eider",
@@ -77,5 +84,6 @@ let package = Package(
         .testTarget(name: "EiderSignTests", dependencies: ["EiderSign"]),
         .testTarget(name: "EiderInstallTests", dependencies: ["EiderInstall"]),
         .testTarget(name: "EiderPairingTests", dependencies: ["EiderPairing"]),
+        .testTarget(name: "EiderAppStoreTests", dependencies: ["EiderAppStore"]),
     ]
 )
