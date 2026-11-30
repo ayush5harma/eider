@@ -345,7 +345,7 @@ public enum AppStoreText {
             case .badCountry(let text), .unreachable(let text), .badAnswer(let text): return text
             }
         case let error as TelegramError:
-            return message(for: error)
+            return telegram(error)
         case let error as DecryptRequestError:
             switch error {
             case .notFree:
@@ -362,7 +362,9 @@ public enum AppStoreText {
         }
     }
 
-    static func message(for error: TelegramError) -> String {
+    /// Named apart from `message(for:)`: as an overload, the call above
+    /// resolved to `message(for: Error)` itself and never returned.
+    static func telegram(_ error: TelegramError) -> String {
         switch error {
         case .signedOut: return "Telegram is signed out. Sign in again."
         case .badPhoneNumber: return "Telegram did not accept that phone number. Use the international form, such as +91 98765 43210."
