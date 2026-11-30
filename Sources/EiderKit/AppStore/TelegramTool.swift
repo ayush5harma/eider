@@ -178,10 +178,10 @@ extension TelegramTool: TelegramBridge {
         }
         let session = TelegramToolSignIn(process: process, timeout: timeouts.prompt)
         do {
-            try await session.wait(for: "Enter your phone number:", after: 0)
+            try await session.wait(for: Prompt.phone, after: 0)
             let mark = process.outputLength
             process.type("+" + digits + "\r")
-            let step = try await session.nextStep(after: mark)
+            let step = try await session.nextStep(after: mark, answered: Prompt.phone)
             guard step == .needsCode else {
                 throw TelegramError.failed("Telegram did not ask for a login code.")
             }
@@ -331,6 +331,13 @@ extension TelegramTool: TelegramBridge {
 // MARK: - Sign-in
 
 /// tdl's `login -T code`, waiting on its terminal for the code or the password.
+/// tdl's sign-in questions, as it words them (app/login/code.go at 0.20.4).
+enum Prompt {
+    static let phone = "Enter your phone number:"
+    static let code = "Enter Code:"
+    static let password = "Enter 2FA Password:"
+}
+
 final class TelegramToolSignIn: TelegramSignInSession, @unchecked Sendable {
     private let process: ToolProcess
     private let timeout: Duration
@@ -341,23 +348,23 @@ final class TelegramToolSignIn: TelegramSignInSession, @unchecked Sendable {
     }
 
     func submit(code: String) async throws -> TelegramSignInStep {
-        try await answer(code.filter(\.isNumber))
+        try await answer(code.filter(\.isNumber), to: Prompt.code)
     }
 
     func submit(password: String) async throws -> TelegramSignInStep {
-        try await answer(password)
+        try await answer(password, to: Prompt.password)
     }
 
     func cancel() async {
         process.terminate()
     }
 
-    private func answer(_ text: String) async throws -> TelegramSignInStep {
+    private func answer(_ text: String, to prompt: String) async throws -> TelegramSignInStep {
         let mark = process.outputLength
         // survey reads the terminal in raw mode, where Return arrives as \r.
         process.type(text + "\r")
         do {
-            return try await nextStep(after: mark)
+            return try await nextStep(after: mark, answered: prompt)
         } catch {
             process.terminate()
             throw error
@@ -378,12 +385,18 @@ final class TelegramToolSignIn: TelegramSignInSession, @unchecked Sendable {
 
     /// What tdl does after an answer: asks for the code, asks for the
     /// password, finishes signed in, or fails.
-    func nextStep(after mark: Int) async throws -> TelegramSignInStep {
+    ///
+    /// survey prints an answered prompt once more with its answer ("? Enter
+    /// Code: 12345"), so the prompt just answered says nothing about what
+    /// comes next; read as a new request, it made the sheet ask for the code
+    /// twice (0.1.16). tdl never asks the same thing again: a wrong code or
+    /// password ends it with an error.
+    func nextStep(after mark: Int, answered: String) async throws -> TelegramSignInStep {
         do {
             return try await process.wait(timeout: timeout) { () -> TelegramSignInStep? in
                 let fresh = process.output(after: mark)
-                if fresh.contains("Enter 2FA Password:") { return .needsPassword }
-                if fresh.contains("Enter Code:") { return .needsCode }
+                if answered != Prompt.password, fresh.contains(Prompt.password) { return .needsPassword }
+                if answered == Prompt.phone, fresh.contains(Prompt.code) { return .needsCode }
                 guard let finished = process.finished else { return nil }
                 if finished.status == 0 { return .signedIn }
                 throw Self.failure(finished)
