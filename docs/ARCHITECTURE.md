@@ -53,7 +53,10 @@ app import EiderKit alone. Directories marked (Core) below live in
   things the Mac gets wrong for a converted app: run-time lookups of `gl...`
   functions, and CoreVideo turning a pixel buffer into a texture
   (`Scripts/probes/gles-textures`). `libipakeychain` also keeps an app's own
-  keys when the keychain refuses them (`Scripts/probes/keychain-keys`). The
+  keys when the keychain refuses them (`Scripts/probes/keychain-keys`).
+  `libipagroups`, being the one every app gets, also keeps a share sheet open
+  when the app wraps it in a popover of its own, which AppKit otherwise closes
+  the moment the system's picker opens (`Scripts/probes/share-sheet`). The
   decision is
   `ShimLinker.shimsToLink`; a dylib path read from an IPA is only compared to
   those fixed framework names, never used to build a path. `libipaquirks`
