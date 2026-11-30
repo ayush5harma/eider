@@ -68,7 +68,8 @@ let package = Package(
         // protocol (majd/ipatool, MIT). docs/IOS.md, "App Store downloads".
         .target(
             name: "EiderAppStore",
-            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
+            exclude: ["UPSTREAM.md", "LICENSE"]
         ),
         .target(name: "EiderKit", dependencies: ["EiderCore"]),
         .executableTarget(
@@ -84,6 +85,9 @@ let package = Package(
         .testTarget(name: "EiderSignTests", dependencies: ["EiderSign"]),
         .testTarget(name: "EiderInstallTests", dependencies: ["EiderInstall"]),
         .testTarget(name: "EiderPairingTests", dependencies: ["EiderPairing"]),
-        .testTarget(name: "EiderAppStoreTests", dependencies: ["EiderAppStore"]),
+        .testTarget(
+            name: "EiderAppStoreTests",
+            dependencies: ["EiderAppStore", .product(name: "ZIPFoundation", package: "ZIPFoundation")]
+        ),
     ]
 )
