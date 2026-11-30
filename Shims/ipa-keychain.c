@@ -12,15 +12,17 @@
 // interposed (dyld __interpose, honoured for a dylib linked into the app,
 // which is how ipa-install-on-mac loads it) and generic/internet password
 // items live in a binary plist inside the app's own sandbox container, mode
-// 0600. Other item classes (keys, certificates, identities) pass through to
-// the real implementation unchanged, so an app that expects a SecKeyRef gets
-// one or the real error, never a dictionary.
+// 0600. Certificates and identities pass through to the real implementation
+// unchanged. Keys go to the real keychain first and are kept here only when
+// it refuses them for the missing entitlement (see "Keys" below), so an app
+// that expects a SecKeyRef gets one or the real error, never a dictionary.
 //
 // WHAT IT IS NOT
 // Not the keychain's security: items rest on disk protected by the sandbox
 // container and file permissions, not by the login password or the Secure
 // Enclave. A token stolen from ~/Library/Containers/<bundle id>/Data is a
-// token; the same is true of PlayChain.
+// token; the same is true of PlayChain. A key asked for in the Secure Enclave
+// is made as an ordinary key and its private half rests in the same file.
 //
 // SEMANTICS KEPT (enough for GTMAppAuth / Google Sign-In and most apps)
 //   - matching: every attribute key present in the query must be CFEqual to
@@ -474,11 +476,257 @@ static struct {
     OSStatus (*volatile add)(CFDictionaryRef, CFTypeRef *);
     OSStatus (*volatile update)(CFDictionaryRef, CFDictionaryRef);
     OSStatus (*volatile del)(CFDictionaryRef);
-} g_real = { SecItemCopyMatching, SecItemAdd, SecItemUpdate, SecItemDelete };
+    SecKeyRef (*volatile keygen)(CFDictionaryRef, CFErrorRef *);
+} g_real = { SecItemCopyMatching, SecItemAdd, SecItemUpdate, SecItemDelete, SecKeyCreateRandomKey };
+
+// ── Keys ────────────────────────────────────────────────────────────────────
+// A permanent key is a keychain item, so SecKeyCreateRandomKey fails in an
+// ad-hoc signed app exactly as SecItemAdd does: -34018 "failed to add key to
+// keychain", for a Secure Enclave key and for a plain one alike. Watusi's
+// licence login looks its device key up by tag, asks for one in the Secure
+// Enclave, then for a plain permanent one, and with both refused the login
+// page closes back to "Log in to your account" (WhatsApp 26.46.74, measured
+// 2026-12-01; Scripts/probes/keychain-keys reproduces the three calls).
+//
+// So: the real call runs first, and only its -34018 is answered here. The key
+// is made in memory as a plain key of the same type and size, its private
+// half is kept as a kSecClassKey item beside the passwords, and a later
+// SecItemCopyMatching for the tag rebuilds the SecKeyRef from it. A lookup is
+// answered here only when a key was kept here; otherwise it goes to the real
+// keychain as before.
+
+static bool is_key_class(CFDictionaryRef q) {
+    CFTypeRef c = q ? CFDictionaryGetValue(q, kSecClass) : NULL;
+    return c && CFEqual(c, kSecClassKey);
+}
+
+static bool truthy(CFDictionaryRef d, CFStringRef key) {
+    CFTypeRef v = d ? CFDictionaryGetValue(d, key) : NULL;
+    if (!v) return false;
+    if (CFGetTypeID(v) == CFBooleanGetTypeID()) return CFBooleanGetValue(v);
+    int n = 0;
+    return CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue(v, kCFNumberIntType, &n) && n != 0;
+}
+
+// An attribute as apps pass it: a tag is CFData by contract and a CFString in
+// much real code; key types and classes are CFStrings holding numbers and
+// sometimes passed as the numbers. Compared as bytes of text.
+static CFDataRef as_bytes(CFTypeRef v) {
+    if (!v) return NULL;
+    if (CFGetTypeID(v) == CFDataGetTypeID()) return CFRetain(v);
+    if (CFGetTypeID(v) == CFStringGetTypeID())
+        return CFStringCreateExternalRepresentation(kCFAllocatorDefault, v, kCFStringEncodingUTF8, 0);
+    if (CFGetTypeID(v) == CFNumberGetTypeID()) {
+        CFStringRef s = CFStringCreateWithFormat(kCFAllocatorDefault, NULL, CFSTR("%@"), v);
+        CFDataRef d = CFStringCreateExternalRepresentation(kCFAllocatorDefault, s, kCFStringEncodingUTF8, 0);
+        CFRelease(s);
+        return d;
+    }
+    return NULL;
+}
+
+static bool same_bytes(CFTypeRef a, CFTypeRef b) {
+    CFDataRef x = as_bytes(a), y = as_bytes(b);
+    bool same = x && y && CFEqual(x, y);
+    if (x) CFRelease(x);
+    if (y) CFRelease(y);
+    return same;
+}
+
+// A kept key answers a query that names it: by persistent ref, or by the tag,
+// label, public-key hash and type the query gives (each only if given). The
+// rest of a key query (size, usage flags, token, access control) describes
+// how the key was asked for, not which key it is. A private key also answers
+// a query for its public half; a kept public key never answers for a private.
+static bool key_matches(CFDictionaryRef item, CFDictionaryRef query) {
+    if (!is_key_class(item)) return false;
+    CFTypeRef pref = CFDictionaryGetValue(query, kSecValuePersistentRef);
+    if (pref) {
+        CFTypeRef id = CFDictionaryGetValue(item, kIdKey);
+        if (!id || CFGetTypeID(pref) != CFDataGetTypeID()) return false;
+        CFStringRef s = CFStringCreateFromExternalRepresentation(kCFAllocatorDefault, pref, kCFStringEncodingUTF8);
+        bool same = s && CFEqual(s, id); if (s) CFRelease(s);
+        if (!same) return false;
+    }
+    CFTypeRef named[] = { kSecAttrApplicationTag, kSecAttrLabel, kSecAttrApplicationLabel, kSecAttrKeyType };
+    for (size_t i = 0; i < sizeof named / sizeof named[0]; i++) {
+        CFTypeRef want = CFDictionaryGetValue(query, named[i]);
+        if (want && !same_bytes(want, CFDictionaryGetValue(item, named[i]))) return false;
+    }
+    CFTypeRef wantClass = CFDictionaryGetValue(query, kSecAttrKeyClass);
+    CFTypeRef haveClass = CFDictionaryGetValue(item, kSecAttrKeyClass);
+    if (wantClass && same_bytes(wantClass, kSecAttrKeyClassPrivate) && !same_bytes(haveClass, kSecAttrKeyClassPrivate)) return false;
+    return true;
+}
+
+static CFMutableArrayRef find_keys(CFDictionaryRef query) {
+    CFMutableArrayRef out = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+    for (CFIndex i = 0; i < CFArrayGetCount(g_items); i++) {
+        CFDictionaryRef it = CFArrayGetValueAtIndex(g_items, i);
+        if (key_matches(it, query)) CFArrayAppendValue(out, it);
+    }
+    return out;
+}
+
+// The SecKeyRef a kept key stands for; its public half when the query asks for that.
+static SecKeyRef key_from_item(CFDictionaryRef item, CFDictionaryRef query) {
+    CFTypeRef data = CFDictionaryGetValue(item, kSecValueData);
+    CFTypeRef type = CFDictionaryGetValue(item, kSecAttrKeyType);
+    CFTypeRef cls = CFDictionaryGetValue(item, kSecAttrKeyClass);
+    if (!data || CFGetTypeID(data) != CFDataGetTypeID() || !type || !cls) return NULL;
+    const void *k[] = { kSecAttrKeyType, kSecAttrKeyClass };
+    const void *v[] = { type, cls };
+    CFDictionaryRef attrs = CFDictionaryCreate(kCFAllocatorDefault, k, v, 2,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    SecKeyRef key = SecKeyCreateWithData(data, attrs, NULL);
+    CFRelease(attrs);
+    CFTypeRef wantClass = query ? CFDictionaryGetValue(query, kSecAttrKeyClass) : NULL;
+    if (key && wantClass && same_bytes(wantClass, kSecAttrKeyClassPublic) && !same_bytes(cls, kSecAttrKeyClassPublic)) {
+        SecKeyRef pub = SecKeyCopyPublicKey(key);
+        CFRelease(key);
+        key = pub;
+    }
+    return key;
+}
+
+// A kept key, shaped the way the query asked: the SecKeyRef, its bytes, a
+// persistent ref, or its attributes (with any of the three, if asked).
+static CFTypeRef format_key(CFDictionaryRef item, CFDictionaryRef q) {
+    bool wantData = flag(q, kSecReturnData), wantAttrs = flag(q, kSecReturnAttributes);
+    bool wantRef = flag(q, kSecReturnRef), wantPRef = flag(q, kSecReturnPersistentRef);
+    SecKeyRef key = key_from_item(item, q);
+    if (!key) return NULL;
+    if (wantRef && !wantAttrs && !wantData && !wantPRef) return key;
+    CFDataRef bytes = SecKeyCopyExternalRepresentation(key, NULL);
+    CFTypeRef out = NULL;
+    if (wantData && !wantAttrs && !wantRef && !wantPRef) {
+        out = bytes ? CFRetain(bytes) : NULL;
+    } else if (wantPRef && !wantAttrs && !wantRef && !wantData) {
+        out = persistent_ref(item);
+    } else {
+        CFMutableDictionaryRef d = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, item);
+        CFDictionaryRemoveValue(d, kIdKey);
+        CFDictionaryRemoveValue(d, kSecValueData);
+        add_defaults(d);
+        if (wantData && bytes) CFDictionarySetValue(d, kSecValueData, bytes);
+        if (wantRef) CFDictionarySetValue(d, kSecValueRef, key);
+        if (wantPRef) { CFDataRef p = persistent_ref(item); if (p) { CFDictionarySetValue(d, kSecValuePersistentRef, p); CFRelease(p); } }
+        out = d;
+    }
+    if (bytes) CFRelease(bytes);
+    CFRelease(key);
+    return out;
+}
+
+// Keeps `key` as an item named by what `named` and `fallback` say about it
+// (tag and label; the private-key attributes win over the top level, as in
+// SecKeyCreateRandomKey's parameters). Call with g_lock held. False when the
+// key will not give its bytes (a real Secure Enclave key never does).
+static bool keep_key(SecKeyRef key, CFDictionaryRef named, CFDictionaryRef fallback) {
+    CFDataRef bytes = SecKeyCopyExternalRepresentation(key, NULL);
+    CFDictionaryRef own = SecKeyCopyAttributes(key);
+    if (!bytes || !own) { if (bytes) CFRelease(bytes); if (own) CFRelease(own); return false; }
+    CFMutableDictionaryRef item = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(item, kSecClass, kSecClassKey);
+    CFDictionarySetValue(item, kSecValueData, bytes);
+    CFTypeRef fromKey[] = { kSecAttrKeyType, kSecAttrKeyClass, kSecAttrKeySizeInBits, kSecAttrApplicationLabel };
+    for (size_t i = 0; i < sizeof fromKey / sizeof fromKey[0]; i++) {
+        CFTypeRef v = CFDictionaryGetValue(own, fromKey[i]);
+        if (v && plist_value(v)) CFDictionarySetValue(item, fromKey[i], v);
+    }
+    CFTypeRef fromCaller[] = { kSecAttrApplicationTag, kSecAttrLabel };
+    for (size_t i = 0; i < sizeof fromCaller / sizeof fromCaller[0]; i++) {
+        CFTypeRef v = named ? CFDictionaryGetValue(named, fromCaller[i]) : NULL;
+        if (!v && fallback) v = CFDictionaryGetValue(fallback, fromCaller[i]);
+        if (v && plist_value(v)) CFDictionarySetValue(item, fromCaller[i], v);
+    }
+    CFDictionarySetValue(item, kSecAttrAccessGroup, access_group());
+    CFDateRef now = CFDateCreate(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent());
+    CFDictionarySetValue(item, kSecAttrCreationDate, now);
+    CFDictionarySetValue(item, kSecAttrModificationDate, now);
+    CFRelease(now);
+    CFUUIDRef uuid = CFUUIDCreate(kCFAllocatorDefault);
+    CFStringRef id = CFUUIDCreateString(kCFAllocatorDefault, uuid);
+    CFDictionarySetValue(item, kIdKey, id); CFRelease(id); CFRelease(uuid);
+    CFArrayAppendValue(g_items, item);
+    save_items();
+    CFRelease(item); CFRelease(own); CFRelease(bytes);
+    return true;
+}
+
+static SecKeyRef ipa_SecKeyCreateRandomKey(CFDictionaryRef parameters, CFErrorRef *error) {
+    CFErrorRef why = NULL;
+    SecKeyRef key = g_real.keygen(parameters, &why);
+    if (key || !parameters || !why || CFErrorGetCode(why) != errSecMissingEntitlement) {
+        if (error) *error = why; else if (why) CFRelease(why);
+        return key;
+    }
+    // The same key in memory: its type and size, and nothing that makes it a
+    // keychain item or puts it in the Secure Enclave.
+    CFMutableDictionaryRef plain = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFTypeRef keep[] = { kSecAttrKeyType, kSecAttrKeySizeInBits };
+    for (size_t i = 0; i < sizeof keep / sizeof keep[0]; i++) {
+        CFTypeRef v = CFDictionaryGetValue(parameters, keep[i]);
+        if (v) CFDictionarySetValue(plain, keep[i], v);
+    }
+    key = g_real.keygen(plain, NULL);
+    CFRelease(plain);
+    if (!key) {
+        if (error) *error = why; else CFRelease(why);
+        return NULL;
+    }
+    CFTypeRef priv = CFDictionaryGetValue(parameters, kSecPrivateKeyAttrs);
+    CFDictionaryRef named = (priv && CFGetTypeID(priv) == CFDictionaryGetTypeID()) ? priv : NULL;
+    bool permanent = truthy(parameters, kSecAttrIsPermanent) || truthy(named, kSecAttrIsPermanent);
+    bool kept = false;
+    if (permanent) {
+        pthread_mutex_lock(&g_lock);
+        load_items();
+        kept = keep_key(key, named, parameters);
+        pthread_mutex_unlock(&g_lock);
+    }
+    log_call("keygen", parameters, "refused by the keychain -> plain key, %s", permanent ? (kept ? "kept" : "not kept") : "in memory");
+    CFRelease(why);
+    if (error) *error = NULL;
+    return key;
+}
 
 // ── The four entry points ───────────────────────────────────────────────────
 
+// A key query, answered from the keys kept here. False when none matches:
+// the real keychain answers then, as it always did.
+static bool copy_kept_key(CFDictionaryRef query, CFTypeRef *result) {
+    pthread_mutex_lock(&g_lock);
+    load_items();
+    CFMutableArrayRef hits = find_keys(query);
+    CFIndex count = CFArrayGetCount(hits);
+    if (count > 0) log_call("copy ", query, "-> %ld kept key(s)", (long)count);
+    if (count > 0 && result) {
+        *result = NULL;
+        CFTypeRef limit = CFDictionaryGetValue(query, kSecMatchLimit);
+        if (limit && CFEqual(limit, kSecMatchLimitAll)) {
+            CFMutableArrayRef arr = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+            for (CFIndex i = 0; i < count; i++) {
+                CFTypeRef f = format_key(CFArrayGetValueAtIndex(hits, i), query);
+                if (f) { CFArrayAppendValue(arr, f); CFRelease(f); }
+            }
+            *result = arr;
+        } else {
+            *result = format_key(CFArrayGetValueAtIndex(hits, 0), query);
+        }
+    }
+    CFRelease(hits);
+    pthread_mutex_unlock(&g_lock);
+    // A kept key whose bytes no longer make a key answers nothing: the real
+    // keychain's "not found" is truer than success with no key.
+    if (count > 0 && result && !*result) return false;
+    return count > 0;
+}
+
 static OSStatus ipa_SecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
+    if (is_key_class(query) && copy_kept_key(query, result)) return errSecSuccess;
     if (!query || !is_password_class(query)) return g_real.copy(query, result);
     pthread_mutex_lock(&g_lock);
     load_items();
@@ -511,6 +759,21 @@ static OSStatus ipa_SecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result
 }
 
 static OSStatus ipa_SecItemAdd(CFDictionaryRef attributes, CFTypeRef *result) {
+    if (is_key_class(attributes)) {
+        // A key made in memory and then stored by its ref: kept here when the
+        // real keychain refuses it for the missing entitlement.
+        OSStatus rc = g_real.add(attributes, result);
+        CFTypeRef ref = CFDictionaryGetValue(attributes, kSecValueRef);
+        if (rc != errSecMissingEntitlement || !ref || CFGetTypeID(ref) != SecKeyGetTypeID()) return rc;
+        pthread_mutex_lock(&g_lock);
+        load_items();
+        bool kept = keep_key((SecKeyRef)ref, attributes, NULL);
+        CFDictionaryRef item = kept ? CFArrayGetValueAtIndex(g_items, CFArrayGetCount(g_items) - 1) : NULL;
+        if (item && result) *result = format_key(item, attributes);
+        log_call("add  ", attributes, "key refused by the keychain -> %s", kept ? "kept" : "not kept");
+        pthread_mutex_unlock(&g_lock);
+        return kept ? errSecSuccess : rc;
+    }
     if (!attributes || !is_password_class(attributes)) return g_real.add(attributes, result);
     pthread_mutex_lock(&g_lock);
     load_items();
@@ -544,6 +807,25 @@ static OSStatus ipa_SecItemAdd(CFDictionaryRef attributes, CFTypeRef *result) {
 }
 
 static OSStatus ipa_SecItemUpdate(CFDictionaryRef query, CFDictionaryRef update) {
+    if (is_key_class(query) && update) {
+        // Only a kept key's names can change here; anything else is the real keychain's.
+        pthread_mutex_lock(&g_lock);
+        load_items();
+        CFMutableArrayRef hits = find_keys(query);
+        CFIndex count = CFArrayGetCount(hits);
+        CFTypeRef names[] = { kSecAttrApplicationTag, kSecAttrLabel };
+        for (CFIndex i = 0; i < count; i++) {
+            CFMutableDictionaryRef it = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(hits, i);
+            for (size_t n = 0; n < sizeof names / sizeof names[0]; n++) {
+                CFTypeRef v = CFDictionaryGetValue(update, names[n]);
+                if (v && plist_value(v)) CFDictionarySetValue(it, names[n], v);
+            }
+        }
+        if (count > 0) save_items();
+        CFRelease(hits);
+        pthread_mutex_unlock(&g_lock);
+        if (count > 0) return errSecSuccess;
+    }
     if (!query || !update || !is_password_class(query)) return g_real.update(query, update);
     pthread_mutex_lock(&g_lock);
     load_items();
@@ -567,6 +849,20 @@ static OSStatus ipa_SecItemUpdate(CFDictionaryRef query, CFDictionaryRef update)
 }
 
 static OSStatus ipa_SecItemDelete(CFDictionaryRef query) {
+    if (is_key_class(query)) {
+        // Kept keys go here, and the real keychain is asked as well: an app
+        // clearing its keys means both.
+        pthread_mutex_lock(&g_lock);
+        load_items();
+        bool removed = false;
+        for (CFIndex i = CFArrayGetCount(g_items) - 1; i >= 0; i--) {
+            if (key_matches(CFArrayGetValueAtIndex(g_items, i), query)) { CFArrayRemoveValueAtIndex(g_items, i); removed = true; }
+        }
+        if (removed) { save_items(); log_call("delete", query, "-> kept key(s) removed"); }
+        pthread_mutex_unlock(&g_lock);
+        OSStatus rc = g_real.del(query);
+        return removed ? errSecSuccess : rc;
+    }
     if (!query || !is_password_class(query)) return g_real.del(query);
     pthread_mutex_lock(&g_lock);
     load_items();
@@ -584,3 +880,4 @@ DYLD_INTERPOSE(ipa_SecItemCopyMatching, SecItemCopyMatching)
 DYLD_INTERPOSE(ipa_SecItemAdd, SecItemAdd)
 DYLD_INTERPOSE(ipa_SecItemUpdate, SecItemUpdate)
 DYLD_INTERPOSE(ipa_SecItemDelete, SecItemDelete)
+DYLD_INTERPOSE(ipa_SecKeyCreateRandomKey, SecKeyCreateRandomKey)

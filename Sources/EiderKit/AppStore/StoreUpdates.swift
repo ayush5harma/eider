@@ -92,3 +92,54 @@ public enum StoreUpdateChecker {
         return installed.compactMap { fromStore[$0.bundleID] ?? fromCatalog[$0.bundleID] }
     }
 }
+
+/// How an App Store listing stands on this Mac, for the section's own pages.
+public enum StoreListingStatus: Equatable, Sendable {
+    case notInstalled
+    /// The fetched IPA is being installed; progress 0...1 and what it is doing.
+    case installing(fraction: Double, message: String)
+    /// The last install of the fetched IPA failed, in the installer's words.
+    case installFailed(String)
+    case installed(version: String)
+    /// Installed from the App Store section, and the listing is newer.
+    case updateAvailable(from: String, to: String)
+}
+
+extension AppModel {
+    /// The newest install of this listing's fetched IPA in the activity list.
+    func storeInstall(of listing: StoreListing) -> ActivityItem? {
+        activity.items.first {
+            if case .storeIPA(_, let installing, _) = $0.request { return installing.id == listing.id }
+            return false
+        }
+    }
+
+    /// What the App Store page says beside the button. The install runs in
+    /// Activity like any other, but the page that asked for it has to show it:
+    /// in 0.1.17 it kept offering Install after the app was in place, and the
+    /// owner installed the same app twice.
+    public func storeStatus(of listing: StoreListing) -> StoreListingStatus {
+        if let item = storeInstall(of: listing) {
+            if item.isPending { return .installing(fraction: item.fraction, message: item.message) }
+            if case .failed(_, let message) = item.state { return .installFailed(message) }
+        }
+        guard let local = installedByBundleID[listing.bundleID] else { return .notInstalled }
+        if StoreOrigin.isStore(local.origin?.sourceURL), let version = listing.version,
+           AppVersion.isNewer(version: version, build: nil, than: local.version, build: nil) {
+            return .updateAvailable(from: local.version, to: version)
+        }
+        return .installed(version: local.version)
+    }
+
+    /// The installed copy of a listing's app, if any, to open it.
+    public func installedApp(for listing: StoreListing) -> InstalledApp? {
+        installedByBundleID[listing.bundleID]
+    }
+
+    /// Update from the App Store page: asks the bot for the listing's version
+    /// and installs it over the app, as the Updates page does.
+    public func updateFromStorePage(_ listing: StoreListing) {
+        guard let local = installedByBundleID[listing.bundleID], !isUpdating(local.bundleID) else { return }
+        appStore.requestUpdate(listing, replacing: local.bundleID)
+    }
+}

@@ -49,7 +49,12 @@ app import EiderKit alone. Directories marked (Core) below live in
 - The shims are `libipakeychain` (unless `--no-keychain`), `libipagroups`
   (always), and three linked only when some binary in the bundle links the
   framework each one corrects: `libipagles` (OpenGLES), `libipacallkit`
-  (CallKit) and `libipacamera` (AVFoundation). The decision is
+  (CallKit) and `libipacamera` (AVFoundation). `libipagles` answers two
+  things the Mac gets wrong for a converted app: run-time lookups of `gl...`
+  functions, and CoreVideo turning a pixel buffer into a texture
+  (`Scripts/probes/gles-textures`). `libipakeychain` also keeps an app's own
+  keys when the keychain refuses them (`Scripts/probes/keychain-keys`). The
+  decision is
   `ShimLinker.shimsToLink`; a dylib path read from an IPA is only compared to
   those fixed framework names, never used to build a path. `libipaquirks`
   applies per-app workarounds for an app's own code under Catalyst from a

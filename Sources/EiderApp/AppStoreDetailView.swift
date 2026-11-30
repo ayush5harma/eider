@@ -47,8 +47,57 @@ struct AppStoreDetailView: View {
         }
     }
 
-    /// Beside the button: why it is off, how far it has got, or what came of it.
+    /// Beside the button: where the app stands on this Mac. An install runs
+    /// in Activity, but it is shown here too, and an installed app gets Open:
+    /// in 0.1.17 the page kept offering Install after the app was in place.
     @ViewBuilder private var getRow: some View {
+        let asking = store.requests[listing.id]?.isRunning == true
+        switch model.storeStatus(of: listing) {
+        case .installing(let fraction, let message):
+            HStack(spacing: 12) {
+                ProgressRing(fraction: fraction, side: 30, indeterminate: fraction < 0.01)
+                Text("Installing: \(message)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
+        case .installFailed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Not installed: \(message)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.red).lineLimit(4)
+                requestRow
+            }
+        case .installed(let version) where !asking:
+            HStack(spacing: 12) {
+                openButton
+                Label("Installed\(version.isEmpty ? "" : " · Version \(version)")", systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        case .updateAvailable(let from, let to) where !asking:
+            HStack(spacing: 12) {
+                Button("Update") { model.updateFromStorePage(listing) }
+                    .primaryActionStyle().controlSize(.large)
+                    .disabled(!store.canRequest(listing))
+                    .accessibilityLabel("Update \(listing.name)")
+                openButton
+                HStack(spacing: 6) {
+                    UpdateBadge()
+                    Text("Version \(from) installed · \(to) available").font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        case .notInstalled, .installed, .updateAvailable:
+            requestRow
+        }
+    }
+
+    @ViewBuilder private var openButton: some View {
+        if let app = model.installedApp(for: listing) {
+            Button("Open") { NSWorkspace.shared.open(app.path) }
+                .secondaryActionStyle().controlSize(.large)
+                .accessibilityLabel("Open \(listing.name)")
+        }
+    }
+
+    /// The request to the bot: why Get is off, how far it has got, or what came of it.
+    @ViewBuilder private var requestRow: some View {
         switch store.requests[listing.id] {
         case .queued:
             running(fraction: nil, text: "Waiting for the app ahead of it.")
