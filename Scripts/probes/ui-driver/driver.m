@@ -243,6 +243,110 @@ static UIResponder *firstResponder(UIView *v) {
     return nil;
 }
 
+// What the app presents and who takes it away again: a sheet that opens and
+// closes in one frame leaves no picture to look at (2026-12-01, the share
+// sheet in Google Photos).
+static NSMutableString *gPresents;
+static void (*gOrigPresent)(id, SEL, UIViewController *, BOOL, id);
+static void (*gOrigDismiss)(id, SEL, BOOL, id);
+static NSString *callers(void) {
+    NSArray<NSString *> *stack = NSThread.callStackSymbols;
+    NSMutableArray *o = [NSMutableArray array];
+    for (NSUInteger i = 2; i < MIN(stack.count, (NSUInteger)12); i++) {
+        NSArray *parts = [stack[i] componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSMutableArray *kept = [NSMutableArray array];
+        for (NSString *part in parts) if (part.length) [kept addObject:part];
+        if (kept.count > 3) [o addObject:[NSString stringWithFormat:@"%@ %@", kept[1], [[kept subarrayWithRange:NSMakeRange(3, kept.count - 3)] componentsJoinedByString:@" "]]];
+    }
+    return [o componentsJoinedByString:@"\n    "];
+}
+static BOOL gHoldPopovers;
+static NSString *popoverName(id pop);
+static void (*gOrigOrderedIn)(id, SEL, id);
+static void recordOrderedIn(id self, SEL _cmd, NSNotification *note) {
+    [gPresents appendFormat:@"popover %@ saw %@ come on screen at %.3f\n", popoverName(self), NSStringFromClass([note.object class]), CACurrentMediaTime()];
+    gOrigOrderedIn(self, _cmd, note);
+}
+static void (*gOrigReason)(id, SEL, NSInteger);
+static void recordReason(id self, SEL _cmd, NSInteger reason) {
+    if (reason) [gPresents appendFormat:@"popover close-reason %ld for %@ at %.3f\n    %@\n", (long)reason, popoverName(self), CACurrentMediaTime(), callers()];
+    gOrigReason(self, _cmd, reason);
+}
+static void recordPresent(id self, SEL _cmd, UIViewController *vc, BOOL animated, id completion) {
+    if (gHoldPopovers && vc.modalPresentationStyle == UIModalPresentationPopover && ![vc isKindOfClass:UIActivityViewController.class]) vc.modalInPresentation = YES;
+    [gPresents appendFormat:@"present %@ style=%ld from %@ at %.3f\n", NSStringFromClass(vc.class), (long)vc.modalPresentationStyle, NSStringFromClass([self class]), CACurrentMediaTime()];
+    gOrigPresent(self, _cmd, vc, animated, completion);
+}
+static void recordDismiss(id self, SEL _cmd, BOOL animated, id completion) {
+    [gPresents appendFormat:@"dismiss on %@ presented=%@ at %.3f\n    %@\n", NSStringFromClass([self class]), NSStringFromClass([[self presentedViewController] class]), CACurrentMediaTime(), callers()];
+    gOrigDismiss(self, _cmd, animated, completion);
+}
+static void (*gOrigPopClose)(id, SEL);
+static void (*gOrigPopPerformClose)(id, SEL, id);
+static void (*gOrigPopShow)(id, SEL, CGRect, id, NSUInteger);
+static NSString *popoverName(id pop) {
+    id content = ((id (*)(id, SEL))objc_msgSend)(pop, sel_registerName("contentViewController"));
+    return [NSString stringWithFormat:@"%@(%@ behavior=%ld)", NSStringFromClass([pop class]), NSStringFromClass([content class]),
+        (long)((NSInteger (*)(id, SEL))objc_msgSend)(pop, sel_registerName("behavior"))];
+}
+static void recordPopClose(id self, SEL _cmd) {
+    [gPresents appendFormat:@"popover close %@ at %.3f\n    %@\n", popoverName(self), CACurrentMediaTime(), callers()];
+    gOrigPopClose(self, _cmd);
+}
+static void recordPopPerformClose(id self, SEL _cmd, id sender) {
+    [gPresents appendFormat:@"popover performClose %@ at %.3f\n    %@\n", popoverName(self), CACurrentMediaTime(), callers()];
+    gOrigPopPerformClose(self, _cmd, sender);
+}
+static void recordPopShow(id self, SEL _cmd, CGRect rect, id view, NSUInteger edge) {
+    [gPresents appendFormat:@"popover show %@ rect=%.0f,%.0f %.0fx%.0f of %@ at %.3f\n", popoverName(self), rect.origin.x, rect.origin.y, rect.size.width, rect.size.height,
+        NSStringFromClass([view class]), CACurrentMediaTime()];
+    gOrigPopShow(self, _cmd, rect, view, edge);
+}
+static void hookPresents(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Class pop = NSClassFromString(@"NSPopover");
+        gOrigPopClose = (void *)method_setImplementation(class_getInstanceMethod(pop, sel_registerName("close")), (IMP)recordPopClose);
+        gOrigPopPerformClose = (void *)method_setImplementation(class_getInstanceMethod(pop, sel_registerName("performClose:")), (IMP)recordPopPerformClose);
+        gOrigOrderedIn = (void *)method_setImplementation(class_getInstanceMethod(pop, sel_registerName("_windowDidOrderOnScreenWhileShowingTransientPopover:")), (IMP)recordOrderedIn);
+        gOrigReason = (void *)method_setImplementation(class_getInstanceMethod(pop, sel_registerName("_setCloseReason:")), (IMP)recordReason);
+        gOrigPopShow = (void *)method_setImplementation(class_getInstanceMethod(pop, sel_registerName("showRelativeToRect:ofView:preferredEdge:")), (IMP)recordPopShow);
+        Method m = class_getInstanceMethod(UIViewController.class, @selector(presentViewController:animated:completion:));
+        gOrigPresent = (void *)method_setImplementation(m, (IMP)recordPresent);
+        m = class_getInstanceMethod(UIViewController.class, @selector(dismissViewControllerAnimated:completion:));
+        gOrigDismiss = (void *)method_setImplementation(m, (IMP)recordDismiss);
+    });
+}
+
+static NSString *nswindows(void) {
+    NSMutableString *o = [NSMutableString string];
+    id app = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"NSApplication"), sel_registerName("sharedApplication"));
+    for (id win in ((NSArray *(*)(id, SEL))objc_msgSend)(app, sel_registerName("windows"))) {
+        CGRect f = ((CGRect (*)(id, SEL))objc_msgSend)(win, sel_registerName("frame"));
+        [o appendFormat:@"%@ visible=%d level=%ld %.0fx%.0f at %.0f,%.0f\n", NSStringFromClass([win class]), ((BOOL (*)(id, SEL))objc_msgSend)(win, sel_registerName("isVisible")),
+            (long)((NSInteger (*)(id, SEL))objc_msgSend)(win, sel_registerName("level")), f.size.width, f.size.height, f.origin.x, f.origin.y];
+    }
+    return o;
+}
+
+// The system share sheet with one line of text, asked for by the driver: tells
+// a fault in the system's sheet for this app from a fault in the app's own way
+// of opening it.
+static NSString *share(void) {
+    UIWindow *w = windows().firstObject;
+    UIViewController *top = w.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+    if (!top) return @"no view controller\n";
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[@"Eider share test"] applicationActivities:nil];
+    sheet.popoverPresentationController.sourceView = top.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMidY(top.view.bounds), 1, 1);
+    sheet.completionWithItemsHandler = ^(UIActivityType type, BOOL completed, NSArray *items, NSError *error) {
+        [gPresents appendFormat:@"share finished type=%@ completed=%d error=%@\n", type, completed, error];
+    };
+    [top presentViewController:sheet animated:YES completion:nil];
+    return [NSString stringWithFormat:@"asked %@ to present the share sheet\n", NSStringFromClass(top.class)];
+}
+
 static NSString *run(NSString *line) {
     NSArray<NSString *> *p = [line componentsSeparatedByString:@" "];
     NSString *cmd = p.firstObject;
@@ -321,6 +425,38 @@ static NSString *run(NSString *line) {
         if (!url) return @"not a URL\n";
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
         return @"asked the system to open it\n";
+    }
+    if ([cmd isEqual:@"presents"]) {
+        if (!gPresents) { gPresents = [NSMutableString string]; hookPresents(); return @"recording presentations\n"; }
+        NSString *o = [gPresents copy]; gPresents = [NSMutableString string];
+        return o.length ? o : @"none\n";
+    }
+    if ([cmd isEqual:@"hold"]) { gHoldPopovers = [rest isEqual:@"on"]; return gHoldPopovers ? @"popover-presented controllers are made modal\n" : @"off\n"; }
+    if ([cmd isEqual:@"snaptop"]) {
+        // The top presented controller's own view: a popover's content lives in
+        // a scene of its own that the window list above does not carry.
+        UIViewController *top = windows().firstObject.rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        UIView *v = top.view;
+        NSMutableString *o = [NSMutableString stringWithFormat:@"%@ view %.0fx%.0f window=%@ preferred=%.0fx%.0f\n", NSStringFromClass(top.class), v.bounds.size.width, v.bounds.size.height,
+            NSStringFromClass(v.window.class), top.preferredContentSize.width, top.preferredContentSize.height];
+        for (UIViewController *c in top.childViewControllers) [o appendFormat:@"child %@ view %.0fx%.0f\n", NSStringFromClass(c.class), c.view.frame.size.width, c.view.frame.size.height];
+        NSInteger count = 0;
+        if (v.window) walk(v, v.window, 0, o, &count);
+        if (v.bounds.size.width > 0 && v.bounds.size.height > 0) {
+            UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:v.bounds.size];
+            NSData *png = [r PNGDataWithActions:^(UIGraphicsImageRendererContext *ctx) { [v drawViewHierarchyInRect:v.bounds afterScreenUpdates:NO]; }];
+            [png writeToFile:[gDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", rest.length ? rest : @"top"]] atomically:YES];
+        }
+        return o;
+    }
+    if ([cmd isEqual:@"nswindows"]) return nswindows();
+    if ([cmd isEqual:@"share"]) return share();
+    if ([cmd isEqual:@"dismiss"]) {
+        UIViewController *top = windows().firstObject.rootViewController;
+        if (!top.presentedViewController) return @"nothing presented\n";
+        [top dismissViewControllerAnimated:NO completion:nil];
+        return @"dismissed\n";
     }
     return @"unknown command\n";
 }

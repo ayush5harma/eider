@@ -39,7 +39,10 @@ for symbol in CVOpenGLESTextureCacheCreate CVOpenGLESTextureCacheCreateTextureFr
   GLES_CV+=("-Wl,-U,_$symbol")
 done
 build libipagles.dylib ipa-gles.c -O2 "$SRC/ipa-gles-textures.m" -framework Foundation -framework CoreVideo -framework IOSurface "${GLES_CV[@]}"
-build libipagroups.dylib ipa-groups.m -O2 -fobjc-arc -framework Foundation -framework Security
+# The second source keeps an app's share sheet open (see its header); it is
+# here because this is the one shim every app gets.
+build libipagroups.dylib ipa-groups.m -O2 -fobjc-arc "$SRC/ipa-share-sheet.m" \
+  -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -framework Foundation -framework Security -framework UIKit
 # Calls: linked only into apps that link CallKit / AVFoundation (ShimLinker).
 build libipacallkit.dylib ipa-callkit.m -O2 -fobjc-arc -framework Foundation
 build libipacamera.dylib ipa-camera.m -O2 -fobjc-arc -framework Foundation -framework AVFoundation -framework CoreMedia

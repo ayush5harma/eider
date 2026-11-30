@@ -26,10 +26,10 @@ launch)
   mkdir -p "$DIR"; rm -f "$DIR/cmd" "$DIR/done" "$DIR/out.txt"
   SDK=$(xcrun --sdk macosx --show-sdk-path)
   xcrun clang -target arm64-apple-ios14.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
-    -O1 -Wall -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics \
+    -O1 -Wall -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
     -o "$DIR/driver.dylib" "$HERE/driver.m" || exit 2
   codesign -s - -f "$DIR/driver.dylib" 2>/dev/null
-  open -g --env "DYLD_INSERT_LIBRARIES=$DIR/driver.dylib" "$APP"
+  open -g --env "DYLD_INSERT_LIBRARIES=$DIR/driver.dylib${EIDER_UI_INSERT:+:$EIDER_UI_INSERT}" "$APP"
   for _ in $(seq 1 40); do pgrep -f "$EXE" >/dev/null && break; sleep 0.25; done
   pgrep -f "$EXE" | head -1 | sed 's/^/pid /'
   ;;
