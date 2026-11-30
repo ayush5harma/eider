@@ -72,6 +72,7 @@ public final class AppModel {
     public internal(set) var settings: AppSettings
 
     public let activity: ActivityModel
+    public let appStore: AppStoreModel
 
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let paths: EiderPaths
@@ -79,16 +80,25 @@ public final class AppModel {
 
     public init(
         paths: EiderPaths = EiderPaths(), backend: AppBackend? = nil,
-        releaseCheck: ReleaseCheck = ReleaseCheck()
+        releaseCheck: ReleaseCheck = ReleaseCheck(), appStore: AppStoreModel? = nil
     ) {
         let backend = backend ?? LiveBackend(paths: paths)
         self.paths = paths
         self.backend = backend
         self.releaseChecker = releaseCheck
         self.settings = AppSettings.load(from: paths)
+        self.appStore = appStore ?? AppStoreModel(paths: paths)
         var reload: (@MainActor () -> Void)?
         self.activity = ActivityModel(backend: backend, onFinished: { _ in reload?() })
         reload = { [weak self] in Task { await self?.reload() } }
+        // A fetched IPA goes to the same options sheet as any other install;
+        // nothing installs until the person confirms there.
+        self.appStore.onFetched = { [weak self] fetched, listing, replacing in
+            self?.handleFetched(fetched, listing: listing, replacing: replacing)
+        }
+        self.appStore.onUpdateFailed = { [weak self] listing, reason in
+            self?.errorMessage = "\(listing.name) could not be updated. \(reason)"
+        }
     }
 
     // MARK: Loading
@@ -107,11 +117,14 @@ public final class AppModel {
             installedByBundleID = Dictionary(
                 loadedInstalled.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
             sources = try await backend.sources()
-            lastUpdateCheck = sources.map(\.fetchedAt).max()
+            let storeOffers = appStore.offers(installed: loadedInstalled)
+            lastUpdateCheck = (sources.map(\.fetchedAt) + [appStore.saved.checkedAt].compactMap { $0 }).max()
             let loadedCatalog = try await backend.catalog()
             setCatalog(loadedCatalog)
             let found = await Task.detached(priority: .userInitiated) {
-                UpdateChecker.updates(installed: loadedInstalled, catalog: loadedCatalog)
+                StoreUpdateChecker.merge(
+                    catalog: UpdateChecker.updates(installed: loadedInstalled, catalog: loadedCatalog),
+                    store: storeOffers, installed: loadedInstalled)
             }.value
             guard generation == reloadGeneration else { return }
             publishUpdates(found, installed: loadedInstalled)

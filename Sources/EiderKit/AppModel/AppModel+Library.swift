@@ -11,29 +11,71 @@ extension AppModel {
     /// the progress in the row instead and stays where it is.
     public func update(_ app: InstalledApp, showActivity: Bool = true) {
         guard !isUpdating(app.bundleID) else { return }
+        if let offer = updates[app.bundleID], StoreOrigin.isStore(offer.sourceURL) {
+            Task { await updateFromStore([offer]) }
+            // The wait on the bot shows in the Updates row; Activity only has the install.
+            if showActivity { selection = .updates }
+            return
+        }
         activity.start(.update(bundleID: app.bundleID, name: app.name))
         if showActivity { selection = .activity }
     }
 
-    /// Every update, one after another, through Activity.
+    /// Every update, one after another: those from sources through Activity,
+    /// those from the App Store through the bot's queue.
     public func updateAll() {
-        let requests = updateList
-            .filter { !isUpdating($0.installed.bundleID) }
+        let waiting = updateList.filter { !isUpdating($0.installed.bundleID) }
+        let fromStore = waiting.filter { StoreOrigin.isStore($0.sourceURL) }
+        let requests = waiting.filter { !StoreOrigin.isStore($0.sourceURL) }
             .map { InstallRequest.update(bundleID: $0.installed.bundleID, name: $0.installed.name) }
-        guard !requests.isEmpty else { return }
-        activity.startInSequence(requests)
+        if !requests.isEmpty { activity.startInSequence(requests) }
+        if !fromStore.isEmpty { Task { await updateFromStore(fromStore) } }
+    }
+
+    /// Asks the bot for each App Store update. Telegram must be signed in:
+    /// if it is not, the person is taken to the section that signs it in.
+    func updateFromStore(_ offers: [AvailableUpdate]) async {
+        if appStore.account != .signedIn { await appStore.refreshAccount() }
+        guard appStore.account == .signedIn else {
+            errorMessage = "Sign in to Telegram in the App Store section to update \(offers.count == 1 ? offers[0].installed.name : "these apps")."
+            selection = .appStore
+            return
+        }
+        for offer in offers {
+            guard let listing = appStore.saved.listings[offer.installed.bundleID] else { continue }
+            appStore.requestUpdate(listing, replacing: offer.installed.bundleID)
+        }
+    }
+
+    /// A fetched IPA: an update installs at once with the options the app was
+    /// installed with (as a source update does); a new app goes to the options
+    /// sheet, so nothing new installs until the person confirms there.
+    func handleFetched(_ fetched: FetchedIPA, listing: StoreListing, replacing: String?) {
+        if let replacing, let installed = installedByBundleID[replacing] {
+            var options = installed.options
+            options.resetData = false
+            options.force = false
+            options.replacingBundleID = installed.bundleID
+            activity.start(.storeIPA(fetched.ipa, listing: listing, replacing: replacing), options: options)
+        } else if pendingInstall == nil {
+            requestInstall(.storeIPA(fetched.ipa, listing: listing, replacing: nil))
+        }
     }
 
     /// The running or queued update of this app, if any.
     public func updateActivity(for bundleID: String) -> ActivityItem? {
         activity.items.first {
-            guard $0.isPending, case .update(let id, _) = $0.request else { return false }
-            return id == bundleID
+            guard $0.isPending else { return false }
+            switch $0.request {
+            case .update(let id, _): return id == bundleID
+            case .storeIPA(_, _, let replacing): return replacing == bundleID
+            case .catalog, .url, .localIPA: return false
+            }
         }
     }
 
     public func isUpdating(_ bundleID: String) -> Bool {
-        updateActivity(for: bundleID) != nil
+        updateActivity(for: bundleID) != nil || appStore.updateState(replacing: bundleID) != nil
     }
 
     public func uninstall(_ app: InstalledApp, removeData: Bool) async {

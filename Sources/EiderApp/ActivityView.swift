@@ -77,6 +77,8 @@ private struct ActivityRow: View {
             SymbolTile(symbol: "link", name: "")
         case .localIPA:
             SymbolTile(symbol: "doc.zipper", name: "")
+        case .storeIPA(_, let listing, _):
+            CatalogIcon(url: listing.artworkURL, sourceURL: nil, name: listing.name, side: 44)
         }
     }
 
