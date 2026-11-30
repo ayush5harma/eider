@@ -1,14 +1,14 @@
 import Foundation
 
-// The contract between the App Store client (this module) and Eider for iOS.
+// The contract between the App Store client (this module) and the Mac app.
 // Fixed on 2026-11-30 so the client and the app's screens can be built side by
 // side: add to these types if the protocol needs more, but do not rename or
-// remove what is here without changing both sides.
+// remove what is here without changing both sides. On 2026-11-30 the owner
+// moved App Store downloads from Eider for iOS to the Mac app.
 //
-// App Store IPAs stay FairPlay-encrypted. They are kept as downloaded (with the
-// account's iTunesMetadata.plist and sinf, as the App Store installs them) and
-// installed unmodified on a device signed in to the same Apple Account; Eider
-// never re-signs or decrypts them.
+// App Store IPAs stay FairPlay-encrypted. They are kept as downloaded, with the
+// account's iTunesMetadata.plist and sinf as the App Store installs them; Eider
+// never decrypts or re-signs them. docs/APPSTORE.md.
 
 /// An App Store app as Apple's search and lookup describe it.
 public struct AppStoreApp: Codable, Sendable, Hashable, Identifiable {
@@ -49,8 +49,8 @@ public struct AppStoreApp: Codable, Sendable, Hashable, Identifiable {
     public var isFree: Bool { (price ?? 0) == 0 }
 }
 
-/// A signed-in Apple Account. The app keeps the whole value in the Keychain and
-/// never keeps the password.
+/// A signed-in Apple Account. The Mac app keeps the whole value in the Keychain
+/// and never keeps the password.
 public struct AppStoreAccount: Codable, Sendable, Equatable {
     public let email: String
     public let name: String
@@ -61,7 +61,7 @@ public struct AppStoreAccount: Codable, Sendable, Equatable {
     /// Two-letter country of the storefront ("IN"), for search and lookup.
     public let countryCode: String
     /// Whatever else the client needs on later calls (password token, cookies,
-    /// pod), opaque to the app.
+    /// pod), opaque to the Mac app.
     public let session: Data
 
     public init(email: String, name: String, directoryServicesID: String, storeFront: String,
@@ -120,13 +120,13 @@ public enum AppStoreError: Error, Equatable, Sendable {
     case unavailable(String)
     case server(String)
     /// Apple asked for a device proof (a FairPlay action signature, anisette or AMD
-    /// headers) that this client cannot make on iOS. Retrying does not help; see
-    /// docs/IOS.md, "App Store downloads". Added 2026-11-30 with `AppStoreClient`.
+    /// headers) that this client cannot make itself. Retrying does not help; see
+    /// docs/APPSTORE.md. Added 2026-11-30 with `AppStoreClient`.
     case deviceProofRequired(String)
 }
 
-/// What Eider for iOS asks of the App Store. `AppStoreClient` is the real one;
-/// the app's previews and screenshot runs use a stand-in.
+/// What the Mac app asks of the App Store. `AppStoreClient` is the real one;
+/// previews and screenshot runs use a stand-in.
 public protocol AppStoreService: Sendable {
     /// Throws `.twoFactorCodeRequired` when Apple wants a code; call again with it.
     func signIn(email: String, password: String, code: String?) async throws -> AppStoreAccount
