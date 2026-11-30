@@ -6,7 +6,7 @@ description: What does not work in Eider, the known issues from the release note
 
 <h2 id="limitations">What does not work</h2>
 <ul>
-  <li><strong>Encrypted IPAs are refused.</strong> App Store downloads are FairPlay-encrypted. Eider decrypts nothing.</li>
+  <li><strong>Encrypted IPAs are refused.</strong> App Store downloads are FairPlay-encrypted. Eider decrypts nothing. The Mac app's <a href="mac.html#app-store">App Store section</a> asks a third-party Telegram bot for a decrypted copy of a free app; that path is not yet proved against the bot.</li>
   <li><strong>Push notifications, iCloud and in-app purchase</strong> need a real signature and entitlements; under an ad hoc signature they do not work.</li>
   <li><strong>App extensions</strong> are outside the shims. <code>--remove-extensions</code> drops them, which often helps an app that will not sign or open.</li>
   <li><strong>Logins stored by the keychain shim</strong> are a plain file under ordinary file permissions in the app's container, not behind your login password.</li>
@@ -59,7 +59,7 @@ description: What does not work in Eider, the known issues from the release note
 <p>No. It ships no sources. You add the ones you trust.</p>
 
 <h3>Can I install apps from the App Store with it?</h3>
-<p>No. Those IPAs are encrypted and Eider refuses them. It does not decrypt anything.</p>
+<p>Not directly. Those IPAs are encrypted and Eider refuses them; it does not decrypt anything. On the Mac, the <a href="mac.html#app-store">App Store section</a> can ask a third-party Telegram bot for a decrypted copy of an app the store lists as free, from your own Telegram account. The bot is not part of Eider.</p>
 
 <h3>Why does macOS warn me when I open it?</h3>
 <p>Eider is ad hoc signed, not notarized. Open it once and approve it in System Settings &gt; Privacy &amp; Security.</p>
