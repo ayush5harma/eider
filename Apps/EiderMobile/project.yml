@@ -70,6 +70,8 @@ targets:
         product: EiderInstall
       - package: Eider
         product: EiderPairing
+      - package: Eider
+        product: EiderAppStore
     scheme: {}
   # The app-group redirect library (Shims/ipa-groups-ios.m), embedded in
   # Eider's Frameworks for EiderSign to inject into apps it signs. It is
