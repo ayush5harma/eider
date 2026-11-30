@@ -30,7 +30,15 @@ build() {
 }
 
 build libipakeychain.dylib ipa-keychain.c -O2 -framework CoreFoundation -framework Security
-build libipagles.dylib ipa-gles.c -O2
+# The second source binds pixel buffers to textures. The Mac Catalyst SDK does
+# not list CoreVideo's OpenGL ES functions, though the Mac's CoreVideo has
+# them: -U lets the linker leave each one to be found when the app loads.
+GLES_CV=()
+for symbol in CVOpenGLESTextureCacheCreate CVOpenGLESTextureCacheCreateTextureFromImage CVOpenGLESTextureGetTarget \
+              CVOpenGLESTextureGetName CVOpenGLESTextureIsFlipped CVOpenGLESTextureGetCleanTexCoords; do
+  GLES_CV+=("-Wl,-U,_$symbol")
+done
+build libipagles.dylib ipa-gles.c -O2 "$SRC/ipa-gles-textures.m" -framework Foundation -framework CoreVideo -framework IOSurface "${GLES_CV[@]}"
 build libipagroups.dylib ipa-groups.m -O2 -fobjc-arc -framework Foundation -framework Security
 # Calls: linked only into apps that link CallKit / AVFoundation (ShimLinker).
 build libipacallkit.dylib ipa-callkit.m -O2 -fobjc-arc -framework Foundation
