@@ -99,6 +99,19 @@ final class DecryptBotTests: XCTestCase {
         XCTAssertEqual(seen.value, [.sending, .waiting(nil), .waiting("Queued"), .downloading(0), .downloading(0.5)])
     }
 
+    /// The bot's own words for an app it cannot get, as it sent them on 20 Nov 2026.
+    func testTheBotsRefusalEndsTheRequestAtOnce() async {
+        let words = "The application for this identifier is unavailable in the supported regions or does not exist."
+        let bridge = FakeBridge()
+        bridge.answers.value = [[TelegramMessage(id: 101, text: words), TelegramMessage(id: 100, text: "mine", isOutgoing: true)]]
+        do {
+            _ = try await bot(bridge, patience: .seconds(60)).fetch(slack, into: directory) { _ in }
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertEqual(error as? DecryptRequestError, .refused(words))
+        }
+    }
+
     func testAPaidListingIsNeverSent() async {
         let bridge = FakeBridge()
         do {
