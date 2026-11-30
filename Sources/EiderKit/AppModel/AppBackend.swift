@@ -6,6 +6,9 @@ public enum InstallRequest: Equatable, Sendable {
     case catalog(app: CatalogApp, version: CatalogVersion?, source: CatalogSource)
     case url(URL)
     case localIPA(URL)
+    /// An IPA the App Store section fetched for `listing`. `replacing` is the
+    /// installed app it updates, nil for a new install.
+    case storeIPA(URL, listing: StoreListing, replacing: String?)
     case update(bundleID: String, name: String)
 
     /// A short name for the activity list.
@@ -17,6 +20,9 @@ public enum InstallRequest: Equatable, Sendable {
             return url.lastPathComponent.isEmpty ? (url.host ?? url.absoluteString) : url.lastPathComponent
         case .localIPA(let url):
             return url.lastPathComponent
+        case .storeIPA(_, let listing, let replacing):
+            let title = [listing.name, listing.version].compactMap { $0 }.joined(separator: " ")
+            return replacing == nil ? title : "Update \(listing.name)"
         case .update(_, let name):
             return "Update \(name)"
         }
@@ -118,6 +124,12 @@ public struct LiveBackend: AppBackend {
         case .url(let url):
             return try await operations.install(ipaURL: url, options: options, onEvent: onEvent)
         case .localIPA(let url):
+            return try await operations.install(localIPA: url, options: options, onEvent: onEvent)
+        case .storeIPA(let url, let listing, _):
+            // The listing's address is recorded as where the app came from: Updates checks it later.
+            var options = options
+            options.sourceURL = listing.requestURL
+            options.origin = StoreOrigin.origin(for: listing)
             return try await operations.install(localIPA: url, options: options, onEvent: onEvent)
         case .update(let bundleID, _):
             return try await operations.update(bundleID: bundleID, onEvent: onEvent)

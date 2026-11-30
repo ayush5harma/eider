@@ -130,6 +130,8 @@ extension AppModel {
         } catch {
             report(error)
         }
+        // Read from the library itself: `installed` is empty until the first reload.
+        await appStore.refreshListings(for: (try? await backend.installedApps()) ?? installed)
         await reload()
     }
 
@@ -144,11 +146,14 @@ extension AppModel {
     /// and a failed fetch keeps the old copy and is shown on the Sources page.
     public func refreshStaleSources(now: Date = Date()) async {
         let stale = sources.filter { $0.isOverMerged || now.timeIntervalSince($0.fetchedAt) > Self.staleSourceAge }.map(\.url)
-        guard !stale.isEmpty, !isRefreshing else { return }
+        // Apps from the App Store section are checked against Apple's listings on the same clock.
+        let staleListings = appStore.listingsAreStale(for: installed, now: now)
+        guard !stale.isEmpty || staleListings, !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        if staleListings { await appStore.refreshListings(for: installed, now: now) }
         do {
-            let outcomes = try await backend.refreshSources(stale)
+            let outcomes = stale.isEmpty ? [] : try await backend.refreshSources(stale)
             var failures = refreshFailures
             for outcome in outcomes {
                 switch outcome.result {

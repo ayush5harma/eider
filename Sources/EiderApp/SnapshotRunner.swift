@@ -1,5 +1,6 @@
 import AppKit
 import EiderKit
+import SwiftUI
 
 /// `--snapshot <dir>`: a verification aid, not a feature. Once the window is
 /// up it shows each section, renders the window's content view to a PNG and
@@ -59,6 +60,7 @@ struct SnapshotRunner {
             model.selection = section
             try await write(window, named: section.rawValue + suffix)
         }
+        try await writeAppStorePages(window, suffix: suffix)
         model.selection = .browse
         await model.settleBrowse()
         model.selectedAppID = model.browseResults.first?.id
@@ -70,6 +72,79 @@ struct SnapshotRunner {
             model.selectedAppID = update.id
             try await write(window, named: "browse-update" + suffix)
         }
+    }
+
+    /// The App Store section in each state worth looking at. A sheet is a
+    /// window of its own, which `cacheDisplay` of the main window never draws,
+    /// so the sign-in sheet's content is rendered by itself.
+    private func writeAppStorePages(_ window: NSWindow, suffix: String) async throws {
+        let store = model.appStore
+        model.selection = .appStore
+        store.selected = nil
+        store.query = ""
+
+        store.bridgeProvider = { nil }
+        await store.refreshAccount()
+        try await write(window, named: "appstore-needs-tool" + suffix)
+
+        store.bridgeProvider = { SnapshotAppStore.Bridge() }
+        await store.refreshAccount()
+        try await write(window, named: "appstore-signed-out" + suffix)
+
+        store.beginSignIn()
+        try renderSheet(TelegramSignInSheet(store: store), named: "appstore-sign-in" + suffix, in: window)
+        await store.submit(phone: "+1 555 010 0100")
+        try renderSheet(TelegramSignInSheet(store: store), named: "appstore-sign-in-code" + suffix, in: window)
+        await store.cancelSignIn()
+
+        store.query = "notes"
+        for _ in 0..<40 where store.search == .searching { try await Task.sleep(for: .milliseconds(50)) }
+        try await write(window, named: "appstore-results" + suffix)
+
+        let free = SnapshotAppStore.listings[0]
+        store.selected = free
+        try await write(window, named: "appstore-detail" + suffix)
+
+        store.selected = SnapshotAppStore.listings[2]
+        try await write(window, named: "appstore-detail-paid" + suffix)
+        store.selected = free
+
+        // Each state of a request, from a stand-in bot that stops there.
+        for (answer, name) in [(SnapshotAppStore.Answer.queued, "appstore-waiting"), (.stalls, "appstore-downloading"),
+                               (.delivers, "appstore-finished")] {
+            // Get is refused while a cancelled request is still unwinding.
+            for _ in 0..<40 where store.requests[free.id] != nil { try await Task.sleep(for: .milliseconds(50)) }
+            store.bridgeProvider = { SnapshotAppStore.Bridge(signedIn: true, answer: answer) }
+            await store.refreshAccount()
+            if name == "appstore-waiting" { try await write(window, named: "appstore-detail-signed-in" + suffix) }
+            store.request(free)
+            for _ in 0..<40 {
+                switch (answer, store.requests[free.id]) {
+                case (.queued, .waiting(.some)), (.stalls, .downloading(0.4)), (.delivers, .finished): break
+                default:
+                    try await Task.sleep(for: .milliseconds(50))
+                    continue
+                }
+                break
+            }
+            try await write(window, named: name + suffix)
+            store.cancelRequest(free)
+        }
+        // The finished request offered its file to the install sheet; this run installs nothing.
+        model.cancelPendingInstall()
+        store.dismissRequest(free)
+
+        store.selected = nil
+        store.query = ""
+    }
+
+    private func renderSheet<V: View>(_ content: V, named name: String, in window: NSWindow) throws {
+        let host = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let page = Self.render(host, in: window),
+              let png = page.representation(using: .png, properties: [:]) else { throw SnapshotError.cannotRender(name) }
+        try png.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
     }
 
     /// `EIDER_SCROLL_BENCH=<frames>`: after the pictures, scroll Browse that

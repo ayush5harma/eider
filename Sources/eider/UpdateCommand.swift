@@ -31,15 +31,36 @@ struct UpdateCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
-        try await common.guarded { output in
+        try await common.appStore { output in
             let operations = AppOperations()
+            // Apps from the App Store section are checked against Apple's
+            // current listing and fetched through the Telegram bot; the rest
+            // update from their sources.
+            let installed = try await operations.library.all()
+            let listings = await StoreCLI.listings(installed: installed)
+            let store = StoreUpdateChecker.offers(installed: installed, listings: listings)
             var ids: [String] = []
-            if let bundleID { ids = [bundleID] } else { ids = try await operations.availableUpdates().map(\.installed.bundleID) }
+            if let bundleID {
+                ids = [bundleID]
+            } else {
+                ids = StoreUpdateChecker.merge(catalog: try await operations.availableUpdates(), store: store, installed: installed)
+                    .map(\.installed.bundleID)
+            }
             var updated: [InstalledApp] = []
             var current: [String] = []
             for id in ids {
                 if let interfaceSize { _ = try await operations.setInterfaceScale(interfaceSize, bundleID: id) }
-                if let app = try await operations.update(bundleID: id, onEvent: output.progressHandler()) {
+                if let app = try await operations.library.app(bundleID: id), StoreOrigin.isStore(app.origin?.sourceURL) {
+                    guard let listing = listings[id] else {
+                        throw OperationFailure(code: "appstore.search", message: "The App Store listing of \(app.name) could not be read.")
+                    }
+                    guard store.contains(where: { $0.installed.bundleID == id }) else {
+                        current.append(id)
+                        continue
+                    }
+                    let fetched = try await StoreCLI.fetch(listing, quiet: common.json)
+                    updated.append(try await StoreCLI.install(fetched, listing: listing, replacing: app, output: output))
+                } else if let app = try await operations.update(bundleID: id, onEvent: output.progressHandler()) {
                     updated.append(app)
                 } else {
                     current.append(id)

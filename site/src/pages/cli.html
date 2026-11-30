@@ -27,6 +27,7 @@ description: Every eider command with its options and examples: source, search, 
     <tr><td><a href="#open"><code>eider open</code></a></td><td>Open an installed app in the background and confirm it stays running.</td></tr>
     <tr><td><a href="#scale"><code>eider scale</code></a></td><td>Show or set how large an installed app draws.</td></tr>
     <tr><td><a href="#doctor-cmd"><code>eider doctor</code></a></td><td>Launch an installed app and, if it does not stay up, say why.</td></tr>
+    <tr><td><a href="#appstore"><code>eider appstore</code></a></td><td>Search the App Store and get a free app's decrypted .ipa from a Telegram bot.</td></tr>
   </tbody>
 </table>
 
@@ -123,3 +124,10 @@ eider install https://example.com/App.ipa --remove-extensions</code></pre>
 <h2 id="doctor-cmd"><code>eider doctor</code></h2>
 <pre><code>eider doctor &lt;bundle-id&gt; [--timeout &lt;seconds&gt;] [--settle &lt;seconds&gt;] [--json]</code></pre>
 <p>Launch an installed app and, if it does not stay up, say why, with a stable diagnosis code. Same options as <code>open</code>. The codes are explained under <a href="mac.html#doctor">launch diagnostics</a>.</p>
+
+<h2 id="appstore"><code>eider appstore</code></h2>
+<pre><code>eider appstore search &lt;term&gt; [--limit &lt;n&gt;] [--country &lt;cc&gt;] [--json]
+eider appstore info &lt;bundle-id | App Store id | apps.apple.com address&gt; [--country &lt;cc&gt;] [--json]
+eider appstore get &lt;bundle-id | App Store id | apps.apple.com address&gt; [--output &lt;folder&gt;] [--install] [--country &lt;cc&gt;] [--json]
+eider appstore telegram status | setup | login | logout</code></pre>
+<p><code>search</code> and <code>info</code> read Apple's public listings and need no account. <code>get</code> works only for an app the store lists as free: it sends the listing's address to <code>@eeveedecrypterbot</code>, a third-party Telegram bot, from your own Telegram account and saves the <code>.ipa</code> the bot sends back; <code>--install</code> then installs it with the default options and records the listing so the app's <a href="mac.html#app-store">Updates</a> are tracked. <code>telegram setup</code> downloads <a href="https://github.com/iyear/tdl">tdl</a>, the client Eider runs for this; <code>telegram login</code> lets tdl ask for your phone number, login code and two-step password; <code>telegram logout</code> forgets the session on this Mac. <code>eider list</code> and <code>eider update</code> cover these apps too: they read Apple's current listing, and an update asks the bot again and installs over the app. The bot's own text gives a free account 3 apps a day that it does not already have cached.</p>
