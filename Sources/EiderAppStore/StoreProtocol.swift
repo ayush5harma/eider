@@ -38,7 +38,7 @@ enum Store {
 
     /// `p<pod>-buy.itunes.apple.com`, or `buy.itunes.apple.com` before a pod is known.
     static func buyHost(pod: String?) -> String {
-        guard let pod, !pod.isEmpty, pod.allSatisfy(\.isNumber) else { return buyHost }
+        guard let pod, !pod.isEmpty, pod.allSatisfy({ $0.isASCII && $0.isNumber }) else { return buyHost }
         return "p\(pod)-\(buyHost)"
     }
 
@@ -47,7 +47,7 @@ enum Store {
         if host == buyHost { return true }
         guard host.hasSuffix("-" + buyHost) else { return false }
         let pod = host.dropLast(buyHost.count + 1)
-        return pod.count >= 2 && pod.first == "p" && pod.dropFirst().allSatisfy(\.isNumber)
+        return pod.count >= 2 && pod.first == "p" && pod.dropFirst().allSatisfy { $0.isASCII && $0.isNumber }
     }
 }
 

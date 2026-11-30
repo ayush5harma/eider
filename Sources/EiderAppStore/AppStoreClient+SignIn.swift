@@ -108,7 +108,8 @@ extension AppStoreClient {
         if let plist, let dialog = dialogMessage(plist) { throw AppStoreError.server(dialog) }
 
         if (300..<400).contains(response.statusCode) {
-            guard let location = response.header("Location"), !location.isEmpty,
+            // Only the statuses ipatool treats as a sign-in redirect (http.IsAuthenticationRedirect).
+            guard [301, 302, 307, 308].contains(response.statusCode), let location = response.header("Location"), !location.isEmpty,
                   let next = URL(string: location.trimmingCharacters(in: .whitespaces), relativeTo: endpoint)?
                     .absoluteURL,
                   let allowed = StoreBag.authEndpoint(next.absoluteString) else {
@@ -178,9 +179,15 @@ extension AppStoreClient {
     /// as one line, with its link when it is an https apple.com page.
     static func dialogMessage(_ plist: PlistDictionary) -> String? {
         guard let dialog = plist.dictionary("dialog") else { return nil }
+        let action = dialog.dictionary("okButtonAction")
+        // Apple can attach an empty dialog (or one with only button metadata) to the
+        // two-factor and -5000 answers; like ipatool, only a dialog with text or an
+        // action counts, so those answers are still read as what they are.
+        let shown = [dialog.string("message"), dialog.string("explanation"), dialog.string("okButtonString"),
+                     dialog.string("cancelButtonString"), action?.string("kind"), action?.string("url")]
+        guard shown.contains(where: { $0 != nil }) else { return nil }
         let message = dialog.string("message") ?? plist.string("customerMessage")
         let explanation = dialog.string("explanation")
-        let action = dialog.dictionary("okButtonAction")
         var link: String?
         if action?.string("kind")?.lowercased() == "openurl", let address = action?.string("url"),
            let url = URL(string: address), url.scheme == "https", let host = url.host?.lowercased(),

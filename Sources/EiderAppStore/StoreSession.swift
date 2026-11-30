@@ -18,13 +18,27 @@ struct StoreSession: Codable, Sendable, Equatable {
         try JSONEncoder().encode(self)
     }
 
+    /// A session that does not decode, or whose GUID is not 12 hex digits (it goes
+    /// into URLs), needs a new sign-in.
     static func decode(_ data: Data) throws -> StoreSession {
-        guard let session = try? JSONDecoder().decode(StoreSession.self, from: data),
-              !session.passwordToken.isEmpty else {
+        guard var session = try? JSONDecoder().decode(StoreSession.self, from: data),
+              !session.passwordToken.isEmpty, let guid = AppStoreDeviceGUID.normalized(session.guid) else {
             throw AppStoreError.signInExpired
         }
+        session.guid = guid
         return session
     }
+}
+
+/// Printing a session shows neither the token nor the cookies.
+extension StoreSession: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String {
+        "StoreSession(pod: \(pod ?? "none"), cookies: \(cookies.count), token: redacted)"
+    }
+
+    var debugDescription: String { description }
+
+    var customMirror: Mirror { Mirror(self, children: ["session": description], displayStyle: .struct) }
 }
 
 struct StoreCookie: Codable, Sendable, Equatable {

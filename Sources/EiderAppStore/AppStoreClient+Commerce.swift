@@ -60,15 +60,17 @@ extension AppStoreClient {
 
     static func readPurchase(_ response: AppStoreHTTPResponse, _ plist: PlistDictionary?) throws -> PurchaseOutcome {
         if let demand = proofDemand(response, plist) { throw deviceProofRequired(demand) }
-        // ipatool reads an HTTP 500 from buyProduct as a licence the account already has.
-        if response.statusCode == 500 { return .licensed }
+        // ipatool reads an HTTP 500 from buyProduct as a licence the account already
+        // has, but only after Apple's failure codes: a 500 can carry 2034 or 2059 too.
         guard let plist else {
+            if response.statusCode == 500 { return .licensed }
             throw AppStoreError.server("Apple's licence answer was unreadable (HTTP \(response.statusCode)).")
         }
         let failure = plist.string("failureType")
         let message = plist.string("customerMessage")
         let action = plist.dictionary("action")
-        if plist.string("jingleDocType") == "buyProductFailure", action?.string("kind") == "Goto",
+        if response.statusCode == 200, plist.string("jingleDocType") == "buyProductFailure",
+           action?.string("kind") == "Goto",
            let address = action?.string("url"), isTermsPage(address) {
             // ipatool accepts the new terms through Apple's own code under its emulator; Eider asks the owner.
             throw AppStoreError.server("Apple wants this account to accept the current App Store terms first. "
@@ -84,6 +86,7 @@ extension AppStoreClient {
         }
         if failure == FailureType.licenseAlreadyExists { return .licensed }
         if let failure { throw AppStoreError.server(message ?? "Apple refused the licence (failure \(failure)).") }
+        if response.statusCode == 500 { return .licensed }
         guard response.statusCode == 200, plist.string("jingleDocType") == "purchaseSuccess",
               (plist.string("status") ?? "0") == "0" else {
             throw AppStoreError.server(message ?? "Apple did not grant the licence (HTTP \(response.statusCode)).")
@@ -124,12 +127,17 @@ extension AppStoreClient {
         guard !item.externalVersionIDs.isEmpty else {
             throw AppStoreError.server("Apple's answer listed no versions for this app.")
         }
-        // Apple lists the ids oldest first, the current one last (ipatool's fixtures
-        // and its list-versions output); the contract wants newest first.
-        var ordered: [String] = []
-        if let latest = item.externalVersionID { ordered.append(latest) }
-        for identifier in item.externalVersionIDs.reversed() where !ordered.contains(identifier) {
-            ordered.append(identifier)
+        // Apple lists the ids oldest first (ipatool's fixtures). External version ids
+        // grow with each release, so sorting them numerically keeps newest first
+        // whatever order Apple sends; any id that is not a number keeps Apple's order
+        // after the numeric ones, and the current version always leads.
+        var seen = Set<String>()
+        let unique = item.externalVersionIDs.reversed().filter { seen.insert($0).inserted }
+        let numeric = unique.compactMap { id in UInt64(id).map { (id, $0) } }.sorted { $0.1 > $1.1 }.map(\.0)
+        var ordered = numeric + unique.filter { UInt64($0) == nil }
+        if let latest = item.externalVersionID {
+            ordered.removeAll { $0 == latest }
+            ordered.insert(latest, at: 0)
         }
         return ordered.map { AppStoreVersion(id: $0) }
     }
@@ -170,17 +178,21 @@ extension AppStoreClient {
         // updateProduct, which can still serve a pinned version. ipatool also retries
         // unpinned requests there after a catalog lookup of the current id; that
         // lookup is not ported, so only pinned versions fall back.
+        // A bag that cannot be fetched only means no fallback; cancellation still ends the call.
         if let version, answer.isEmpty || answer.isNoLongerAvailable,
            let redownload = try? await bag(guid: session.guid).redownloadEndpoint {
+            try Task.checkCancellation()
             let fallback = try await downloadProduct(redownload, versionKey: "appExtVrsId", app: app,
                                                      account: account, session: session, version: version)
             answer = fallback
             if fallback.isEmptyServerError || fallback.isNoLongerAvailable,
                let update = try? await bag(guid: session.guid).updateEndpoint {
+                try Task.checkCancellation()
                 answer = try await downloadProduct(update, versionKey: "appExtVrsId", app: app, account: account,
                                                    session: session, version: version)
             }
         }
+        try Task.checkCancellation()
         return try answer.item(for: app, version: version)
     }
 
@@ -236,10 +248,18 @@ struct DownloadAnswer {
         if items.isEmpty, ["sign in to the itunes store", "sign-in required"].contains(message.lowercased()) {
             failure = FailureType.passwordTokenExpired
         }
+        // Apple's answer when the account never had the app (or it was refused):
+        // the message alone, or the dialog with both of its texts, as ipatool matches it.
         let unavailable = "Redownload Unavailable with This Apple Account"
+        let explanation = "This redownload is not available for this Apple Account either because it was bought "
+            + "by a different user or the item was refunded or cancelled."
         let dialog = plist?.dictionary("dialog")
+        func collapsed(_ text: String?) -> String? {
+            text.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        }
         if items.isEmpty, failure != FailureType.passwordTokenExpired,
-           message == unavailable || dialog?.string("message") == unavailable {
+           message == unavailable || (collapsed(dialog?.string("message")) == unavailable
+                                      && collapsed(dialog?.string("explanation")) == explanation) {
             failure = FailureType.licenseNotFound
         }
         failureType = failure

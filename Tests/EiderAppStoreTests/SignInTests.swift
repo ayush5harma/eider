@@ -64,6 +64,28 @@ final class SignInTests: XCTestCase {
         XCTAssertEqual(body(of: last)["password"] as? String, "secret123456")
     }
 
+    func testAnEmptyDialogDoesNotHideTheTwoFactorAnswer() async throws {
+        let transport = CannedTransport { request in
+            bagResponse(request) ?? plistResponse(["customerMessage": "MZFinance.BadLogin.Configurator_message",
+                                                   "dialog": ["m-allowed": false]])
+        }
+        await assertThrows(.twoFactorCodeRequired) {
+            _ = try await self.client(transport).signIn(email: "owner@example.com", password: "secret", code: nil)
+        }
+    }
+
+    func testOnlyRedirectStatusesAreFollowed() async throws {
+        let transport = CannedTransport { request in
+            bagResponse(request) ?? AppStoreHTTPResponse(statusCode: 303, headers: [
+                "Location": "https://p25-buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/authenticate",
+            ])
+        }
+        await assertThrows(.server("Apple redirected the sign-in somewhere Eider does not send passwords.")) {
+            _ = try await self.client(transport).signIn(email: "owner@example.com", password: "secret", code: nil)
+        }
+        XCTAssertEqual(transport.requests.filter { $0.method == "POST" }.count, 1)
+    }
+
     func testAStaleCodeIsReportedAsInvalid() async throws {
         let transport = CannedTransport { request in
             bagResponse(request) ?? plistResponse(["customerMessage": "MZFinance.BadLogin.Configurator_message"])

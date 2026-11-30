@@ -21,9 +21,13 @@ extension AppStoreClient {
         } catch {
             throw AppStoreError.server("Could not create \(directory.path): \(error.localizedDescription)")
         }
-        // Keyed by external version id so an interrupted download of the same version resumes.
+        // Keyed by external version id so an interrupted download of the same version
+        // resumes: a version's package is the same bytes for every account (the
+        // account's licence is the sinf added afterwards). Without an id there is no
+        // telling two packages apart, so an old partial file is not resumed.
         let partial = directory.appendingPathComponent(
             "\(Self.fileSafe(item.bundleID))_\(app.id)_\(Self.fileSafe(externalID)).ipa.part")
+        if item.externalVersionID == nil, version == nil { try? files.removeItem(at: partial) }
         do {
             try await transport.download(AppStoreHTTPRequest(url: item.url, headers: ["User-Agent": Store.userAgent]),
                                          to: partial, progress: progress)
@@ -39,8 +43,12 @@ extension AppStoreClient {
         do {
             patched = try IPAPatcher.patch(partial, metadata: try Self.iTunesMetadata(item.metadata, account: account),
                                            sinfs: item.sinfs)
+        } catch let failure as IPAPatcher.WriteFailure {
+            // The package is fine (ZIPFoundation rolled back); keep it so a retry only patches.
+            throw failure.error
         } catch {
-            // A package that does not open, or is not an iPhone app, is not worth resuming.
+            // A package that does not open, is not an iPhone app or does not match the
+            // answer's sinfs is not worth resuming.
             try? files.removeItem(at: partial)
             throw error
         }

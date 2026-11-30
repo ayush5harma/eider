@@ -43,7 +43,8 @@ public enum AppStoreDeviceGUID {
     }
 
     static func isValid(_ guid: String) -> Bool {
-        guid.count == 12 && guid.allSatisfy { $0.isHexDigit && ($0.isNumber || $0.isUppercase) }
+        // ASCII only: isHexDigit also accepts fullwidth forms, and the GUID goes into URLs.
+        guid.count == 12 && guid.allSatisfy { $0.isASCII && $0.isHexDigit && ($0.isNumber || $0.isUppercase) }
     }
 
     static func format(_ bytes: [UInt8]) -> String {

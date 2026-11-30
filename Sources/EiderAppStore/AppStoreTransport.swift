@@ -42,12 +42,45 @@ public protocol AppStoreTransport: Sendable {
     /// redirects itself, keeping the body) and must not store or add cookies.
     func send(_ request: AppStoreHTTPRequest) async throws -> AppStoreHTTPResponse
 
+    /// One request whose answer must have `status` and a body of at most
+    /// `maxBodyBytes`, checked before the body is read: range reads go through it,
+    /// so a server that ignores Range cannot make the client buffer a whole IPA.
+    func send(_ request: AppStoreHTTPRequest, expectingStatus status: Int, maxBodyBytes: Int) async throws
+        -> AppStoreHTTPResponse
+
     /// Streams a GET to `file` without holding the body in memory. When `file`
     /// already has bytes it asks for the rest with a Range header and appends on
     /// 206; on 200 it starts the file over. Reports bytes in the file and the
     /// expected total (-1 when unknown).
     func download(_ request: AppStoreHTTPRequest, to file: URL,
                   progress: @escaping @Sendable (Int64, Int64) -> Void) async throws
+}
+
+extension AppStoreTransport {
+    /// For transports that answer from memory (tests): the checks without the early stop.
+    public func send(_ request: AppStoreHTTPRequest, expectingStatus status: Int, maxBodyBytes: Int) async throws
+        -> AppStoreHTTPResponse {
+        let response = try await send(request)
+        guard response.statusCode == status, response.body.count <= maxBodyBytes else {
+            throw URLError(.badServerResponse)
+        }
+        return response
+    }
+}
+
+/// Descriptions name the endpoint, the header names and the body size only:
+/// requests carry X-Token, cookies and, on sign-in, the password.
+extension AppStoreHTTPRequest: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "\(method) \(url.scheme ?? "")://\(url.host ?? "")\(url.path) headers: \(headers.keys.sorted()) "
+            + "body: \(body?.count ?? 0) bytes"
+    }
+
+    public var debugDescription: String { description }
+
+    public var customMirror: Mirror {
+        Mirror(self, children: ["request": description], displayStyle: .struct)
+    }
 }
 
 /// The real transport, on an ephemeral URLSession with cookies off.
@@ -71,6 +104,26 @@ public final class URLSessionAppStoreTransport: AppStoreTransport, @unchecked Se
         let (data, response) = try await session.data(for: Self.urlRequest(request), delegate: NoRedirects())
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return AppStoreHTTPResponse(statusCode: http.statusCode, headers: Self.headers(of: http), body: data)
+    }
+
+    public func send(_ request: AppStoreHTTPRequest, expectingStatus status: Int, maxBodyBytes: Int) async throws
+        -> AppStoreHTTPResponse {
+        let (bytes, response) = try await session.bytes(for: Self.urlRequest(request), delegate: NoRedirects())
+        guard let http = response as? HTTPURLResponse, http.statusCode == status,
+              http.expectedContentLength <= Int64(maxBodyBytes) else {
+            bytes.task.cancel()
+            throw URLError(.badServerResponse)
+        }
+        // Small bodies only (a ZIP tail, central directory or Info.plist), so byte-wise reading is cheap here.
+        var body = Data()
+        for try await byte in bytes {
+            body.append(byte)
+            if body.count > maxBodyBytes {
+                bytes.task.cancel()
+                throw URLError(.dataLengthExceedsMaximum)
+            }
+        }
+        return AppStoreHTTPResponse(statusCode: http.statusCode, headers: Self.headers(of: http), body: body)
     }
 
     public func download(_ request: AppStoreHTTPRequest, to file: URL,
