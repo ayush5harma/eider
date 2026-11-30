@@ -64,8 +64,8 @@ let package = Package(
         // Pairing mode: install through the iPhone's own installation service over
         // RemotePairing (LocalDevVPN), with no manifest server. docs/IOS.md, "Pairing mode".
         .target(name: "EiderPairing", dependencies: ["IDeviceFFI"]),
-        // App Store downloads for Eider for iOS: a Swift port of ipatool's App Store
-        // protocol (majd/ipatool, MIT). docs/IOS.md, "App Store downloads".
+        // App Store downloads for the Mac app: a Swift port of ipatool's App Store
+        // protocol (majd/ipatool, MIT; LICENSE and UPSTREAM.md in the target). docs/APPSTORE.md.
         .target(
             name: "EiderAppStore",
             dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
