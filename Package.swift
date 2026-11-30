@@ -11,7 +11,6 @@ let package = Package(
         .library(name: "EiderSign", targets: ["EiderSign"]),
         .library(name: "EiderInstall", targets: ["EiderInstall"]),
         .library(name: "EiderPairing", targets: ["EiderPairing"]),
-        .library(name: "EiderAppStore", targets: ["EiderAppStore"]),
         .library(name: "EiderKit", targets: ["EiderKit"]),
         .executable(name: "eider", targets: ["eider"]),
         .executable(name: "EiderApp", targets: ["EiderApp"]),
@@ -64,32 +63,19 @@ let package = Package(
         // Pairing mode: install through the iPhone's own installation service over
         // RemotePairing (LocalDevVPN), with no manifest server. docs/IOS.md, "Pairing mode".
         .target(name: "EiderPairing", dependencies: ["IDeviceFFI"]),
-        // App Store downloads for the Mac app: a Swift port of ipatool's App Store
-        // protocol (majd/ipatool, MIT; LICENSE and UPSTREAM.md in the target). docs/APPSTORE.md.
-        .target(
-            name: "EiderAppStore",
-            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
-            exclude: ["UPSTREAM.md", "LICENSE"]
-        ),
-        // EiderAppStore is here for the Mac window's App Store section (AppStoreModel).
-        .target(name: "EiderKit", dependencies: ["EiderCore", "EiderAppStore"]),
+        .target(name: "EiderKit", dependencies: ["EiderCore"]),
         .executableTarget(
             name: "eider",
             dependencies: [
                 "EiderKit",
-                "EiderAppStore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
-        .executableTarget(name: "EiderApp", dependencies: ["EiderKit", "EiderAppStore"]),
+        .executableTarget(name: "EiderApp", dependencies: ["EiderKit"]),
         .testTarget(name: "EiderKitTests", dependencies: ["EiderKit"], exclude: ["Fixtures"]),
         .testTarget(name: "EiderCLITests", dependencies: ["eider", "EiderKit"]),
         .testTarget(name: "EiderSignTests", dependencies: ["EiderSign"]),
         .testTarget(name: "EiderInstallTests", dependencies: ["EiderInstall"]),
         .testTarget(name: "EiderPairingTests", dependencies: ["EiderPairing"]),
-        .testTarget(
-            name: "EiderAppStoreTests",
-            dependencies: ["EiderAppStore", .product(name: "ZIPFoundation", package: "ZIPFoundation")]
-        ),
     ]
 )

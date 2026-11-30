@@ -125,7 +125,7 @@
 		E89C28BAB44CC28A55A09AB2 /* MobileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileModel.swift; sourceTree = "<group>"; };
 		EC6A079160A7148133B3BB54 /* AppInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstaller.swift; sourceTree = "<group>"; };
 		ED610816CCC17A30E8660BF4 /* EiderMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EiderMobileApp.swift; sourceTree = "<group>"; };
-		"TEMP_A71D827D-FB72-47C5-81CF-3612B28401CB" /* EiderMobile.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = EiderMobile.xcconfig; sourceTree = "<group>"; };
+		"TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = EiderMobile.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -308,10 +308,10 @@
 			path = Shims;
 			sourceTree = "<group>";
 		};
-		"TEMP_0B707213-C6D8-445F-9369-0D0377A89DEF" /* EiderMobile */ = {
+		"TEMP_E3A49783-2F07-4D80-B307-29385D080339" /* EiderMobile */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_A71D827D-FB72-47C5-81CF-3612B28401CB" /* EiderMobile.xcconfig */,
+				"TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */,
 			);
 			path = EiderMobile;
 			sourceTree = "<group>";
@@ -477,7 +477,7 @@
 /* Begin XCBuildConfiguration section */
 		156E6C51AF002062875B96D5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_A71D827D-FB72-47C5-81CF-3612B28401CB" /* EiderMobile.xcconfig */;
+			baseConfigurationReference = "TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "$(EIDER_IDENTITY:default=Apple Development)";
@@ -608,7 +608,7 @@
 		};
 		61E23140BAC0DA1594F0A634 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_A71D827D-FB72-47C5-81CF-3612B28401CB" /* EiderMobile.xcconfig */;
+			baseConfigurationReference = "TEMP_1794E8CE-5BC9-4316-8A09-9F23F8375CEA" /* EiderMobile.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "$(EIDER_IDENTITY:default=Apple Development)";
