@@ -59,7 +59,10 @@ public struct DecryptBot: Sendable {
             let answers = try await bridge.messages(in: chat, last: 12).filter { $0.id > sent && !$0.isOutgoing }
             if let delivery = Self.delivery(in: answers, for: listing) {
                 onProgress(.downloading(0))
-                let file = try await bridge.download(delivery, from: chat, into: directory) { onProgress(.downloading($0)) }
+                // The start is already announced; a bridge may report its own 0.
+                let file = try await bridge.download(delivery, from: chat, into: directory) {
+                    if $0 > 0 { onProgress(.downloading($0)) }
+                }
                 return try Self.keep(file, as: delivery.document?.name ?? file.lastPathComponent, in: directory)
             }
             if let words = answers.first(where: { !Self.statusLine($0.text).isEmpty }).map({ Self.statusLine($0.text) }) {
