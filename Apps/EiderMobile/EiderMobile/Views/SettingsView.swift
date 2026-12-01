@@ -19,6 +19,7 @@ struct SettingsView: View {
         Licence(name: "OpenSSL", licence: "Apache-2.0", url: URL(string: "https://github.com/krzyzanowskim/OpenSSL")!),
         Licence(name: "swift-certificates", licence: "Apache-2.0", url: URL(string: "https://github.com/apple/swift-certificates")!),
         Licence(name: "ZIPFoundation", licence: "MIT", url: URL(string: "https://github.com/weichsel/ZIPFoundation")!),
+        Licence(name: "idevice", licence: "MIT", url: URL(string: "https://github.com/jkcoxson/idevice")!),
     ]
 
     private var version: String {
