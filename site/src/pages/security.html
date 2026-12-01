@@ -34,7 +34,7 @@ description: Eider's security model (untrusted sources and IPAs, encrypted IPAs 
 </ul>
 <h3>Secrets and trust on iOS</h3>
 <ul>
-  <li>Certificate passwords, the manifest server's URL (its path is a secret) and a pairing file are kept in the Keychain on the device only, never in a plist or database. The pairing file is never a file.</li>
+  <li>Certificate passwords and the manifest server's URL (its path is a secret) are kept in the Keychain on the device only, never in a plist or database. A pairing file grants full access to the iPhone: the app keeps it in its own container or the Keychain, never logs it, and its library's messages never contain key bytes.</li>
   <li>The local root that signs the install server's certificate is <strong>name-constrained</strong> to loopback and private address ranges plus <code>localhost</code>, with its private key held in the Keychain and never exported. Even a leaked key could not vouch for a public site. Eider does not ship or download anyone's published private key.</li>
   <li>The install server answers only the iPhone itself, serves one path under a random 128-bit token per install, and stops shortly after the IPA has been served. See <a href="ios.html#local-trust">the details</a>.</li>
 </ul>
