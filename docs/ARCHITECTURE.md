@@ -214,6 +214,31 @@ added. There is no generic remedy: which controller belongs in the window is
 the app's own private state, and attaching a guessed one could break an app
 that works, so none is offered even behind an option.
 
+## Updating Eider itself
+
+- **Mac.** `ReleaseCheck` (EiderKit) reads the project's release list from
+  GitHub and, for a newer version, the release's `Eider-<version>.zip` with
+  the SHA-256 GitHub lists for it. `AppUpdater` downloads it through
+  `DownloadManager`, checks the checksum, unpacks it beside the running bundle
+  with `ditto`, requires exactly one `Eider.app` with Eider's bundle id, the
+  expected version and a signature `codesign --verify --deep --strict`
+  accepts, moves the old bundle to the Trash and renames the new one into
+  place; a failed rename puts the old one back. The app relaunches itself
+  (`AppRelauncher`); `eider self-update` does the same for the bundle the
+  command is inside. Eider is ad hoc signed, so there is no developer identity
+  to pin: the trust is what GitHub lists for the release, the same as
+  downloading the zip by hand. `Scripts/update-e2e.sh` proves the whole path
+  against the real release list with an older copy in a temporary folder.
+- **iOS.** `SelfUpdate` (EiderCore) names Eider's own source
+  (`site/src/apps.json`, published as `apps.json` on the site) and its one
+  entry. The running app joins the update check as an in-memory installed
+  record with that origin, so an update is an ordinary offer in Updates and is
+  signed under the running bundle id. See docs/IOS.md, "Updating Eider itself".
+- **Releases.** `Scripts/release.sh` builds the Mac zip, the command line
+  tarball and the unsigned `Eider-iOS-<version>.ipa`
+  (`Scripts/build-ios-ipa.sh`), and records the IPA in `site/src/apps.json`
+  (`Scripts/own-source.py`). The Mac and iOS apps share one version number.
+
 ## Reference implementation
 
 `legacy/` (`bin/`, `lib/`, `test/`) is the shell installer this project grew from

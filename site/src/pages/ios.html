@@ -5,8 +5,8 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 <p class="lede">The Mac app's sources, browsing, versions, downloads, library and updates on iPhone and iPad, plus two things only the device needs: a Certificates section for your own signing certificates, and an Install step that signs an IPA with one of them and installs it on the same device.</p>
 
 <h2 id="status">Status</h2>
-<div class="warn">
-  <p><strong>Not released as an app.</strong> There is no iOS build on the releases page. You build it from source with Xcode and your own signing identity (see <a href="build.html#ios">building from source</a>). The app is at version 0.2.0 in its project file; iOS 17 is the minimum, and Liquid Glass is used on iOS 26 and later, with fallbacks.</p>
+<div class="note">
+  <p><strong>Released as an unsigned IPA.</strong> Each <a href="https://github.com/ayush5harma/eider/releases/latest">release</a> carries <code>Eider-iOS-&lt;version&gt;.ipa</code>. It is not signed: sign it with your own certificate and install it with the signing tool you already use, or build it from source with Xcode (see <a href="build.html#ios">building from source</a>). After that Eider <a href="#self-update">updates itself</a>. iOS 17 is the minimum, and Liquid Glass is used on iOS 26 and later, with fallbacks.</p>
 </div>
 <p>What has and has not been proved, as the project documents record it. All device runs were on one iPhone 17 Pro running iOS 27.3:</p>
 <ul>
@@ -198,6 +198,16 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
   <li>uninstall: 0.68 s, and <code>devicectl</code> then showed it gone.</li>
 </ul>
 <p>One run in between reported the phone unreachable while it was idle; a ping woke it and the next run passed. Over Wi-Fi from another computer a dozing phone can look unreachable. Through LocalDevVPN on the phone itself the app is awake, so this should not apply, but that is not measured. Not yet run: the same flow from the app on the iPhone through LocalDevVPN, a large IPA, and a timeout on the device itself. The project's notes also record open bug reports on iOS 27 against Feather's equivalent modes.</p>
+
+<h2 id="self-update">Updating Eider itself</h2>
+<p>Eider for iOS updates through a source of its own, <code>https://ayush5harma.github.io/eider/apps.json</code>. It lists one app, Eider, and each version is the unsigned IPA from the release.</p>
+<ul>
+  <li><strong>You add it.</strong> Eider ships with no sources and does not add this one by itself. A card at the top of Sources offers it (Add Source, or Not Now), and so do Settings &gt; About and the empty Updates tab.</li>
+  <li><strong>Then it is an ordinary update.</strong> When the source lists a newer version, Eider appears in Updates with the others. Update signs the new IPA with your certificate, under the bundle id your copy already runs under, and installs it over the running app. Update All does Eider last.</li>
+  <li><strong>The app closes.</strong> iOS ends an app while it installs over it. Open Eider again when its Home Screen icon is ready.</li>
+  <li><strong>Only its own source counts.</strong> Another source listing the same bundle id never produces an update for Eider itself.</li>
+</ul>
+<p>Checked so far with unit tests and in a simulator against a stand-in source. Installing Eider over itself on a real iPhone has not been run yet.</p>
 
 <h2 id="architecture">How it is built</h2>
 <table>
