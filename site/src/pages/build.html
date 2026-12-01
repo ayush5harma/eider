@@ -19,7 +19,7 @@ Scripts/make-app.sh         <span class="cmt"># assemble and ad hoc sign build/E
 <h2 id="ios">Building Eider for iOS</h2>
 <p>The iOS app is an Xcode project in <code>Apps/EiderMobile</code>, generated from <code>project.yml</code> with XcodeGen and committed. Signing values are not in the committed project because the repository is public: the target reads <code>EIDER_TEAM</code>, <code>EIDER_PROFILE</code>, <code>EIDER_IDENTITY</code> and <code>EIDER_SIGN_STYLE</code> from a gitignored <code>Local.xcconfig</code> (see <code>Local.xcconfig.example</code>) in Xcode, or from the environment in <code>Scripts/ios-device.sh</code>:</p>
 <pre><code>TEAM=... PROFILE=... IDENTITY=... DEVICE=... Scripts/ios-device.sh [Debug|Release]</code></pre>
-<p>It builds the app and installs it on a connected device with <code>devicectl</code>. The provisioning profile must cover <code>io.github.ayush5harma.EideriOS</code> (a wildcard profile does) and the device. To check the iOS libraries without a device: <code>xcodebuild -scheme EiderInstall -destination 'generic/platform=iOS' build</code> (the same works for EiderCore and EiderSign). Never commit a certificate, profile, <code>.p12</code> or password.</p>
+<p>It builds the app and installs it on a connected device with <code>devicectl</code>. The provisioning profile must cover <code>io.github.ayush5harma.EideriOS</code> (a wildcard profile does) and the device. To check the iOS libraries without a device: <code>xcodebuild -scheme EiderInstall -destination 'generic/platform=iOS' build</code> (the same works for EiderCore, EiderSign and EiderPairing). Never commit a certificate, profile, <code>.p12</code> or password.</p>
 
 <h2 id="layout">How the code is organised</h2>
 <pre><code>Eider.app (Sources/EiderApp)      eider CLI (Sources/eider)
@@ -27,7 +27,7 @@ Scripts/make-app.sh         <span class="cmt"># assemble and ad hoc sign build/E
                  EiderKit (Sources/EiderKit)
                           |
                  EiderCore (Sources/EiderCore)</code></pre>
-<p>EiderCore holds the platform-neutral half (catalog, downloads, update matching, paths, image cache, browse index) and also builds for iOS. EiderKit re-exports it, so the command line tool and the Mac app import EiderKit alone. EiderSign and EiderInstall are the iOS signing and install libraries. Each EiderKit module is one directory with one owner:</p>
+<p>EiderCore holds the platform-neutral half (catalog, downloads, update matching, paths, image cache, browse index) and also builds for iOS. EiderKit re-exports it, so the command line tool and the Mac app import EiderKit alone. EiderSign, EiderInstall and EiderPairing are the iOS signing and install libraries. Each EiderKit module is one directory with one owner:</p>
 <table>
   <thead><tr><th>Directory</th><th>Holds</th></tr></thead>
   <tbody>
@@ -52,7 +52,7 @@ python3 -m http.server -d site/dist</code></pre>
 
 <h2 id="licences">Licences</h2>
 <p><strong>Eider</strong> is released under the <a href="{{repo}}/blob/main/LICENSE">MIT licence</a>, copyright 2026 Ayush Sharma. Eider is inspired by Feather (sources) and PlayCover (the install mechanism), is not affiliated with either, and contains no code from them or from PlayTools.</p>
-<p>Third-party components used by the iOS signing and install libraries. The first four are the ones the iOS app's Settings screen lists; idevice is planned for the pairing method:</p>
+<p>Third-party components. The first five are the ones the iOS app's Settings screen lists:</p>
 <table>
   <thead><tr><th>Component</th><th>Used for</th><th>Licence</th></tr></thead>
   <tbody>
@@ -60,7 +60,8 @@ python3 -m http.server -d site/dist</code></pre>
     <tr><td><a href="https://github.com/krzyzanowskim/OpenSSL">OpenSSL</a> (krzyzanowskim/OpenSSL binary package)</td><td>Cryptography for signing and certificates</td><td>Apache-2.0</td></tr>
     <tr><td><a href="https://github.com/apple/swift-certificates">swift-certificates</a></td><td>X.509 certificates for the local root and server certificate</td><td>Apache-2.0</td></tr>
     <tr><td><a href="https://github.com/weichsel/ZIPFoundation">ZIPFoundation</a></td><td>Unpacking and repacking IPAs</td><td>MIT</td></tr>
-    <tr><td><a href="https://github.com/jkcoxson/idevice">idevice</a></td><td>The planned pairing install method; the project's release that carries a prebuilt framework records it as MIT-licensed, and the app does not use it yet</td><td>MIT</td></tr>
+    <tr><td><a href="https://github.com/jkcoxson/idevice">idevice</a></td><td>The pairing install method. EiderPairing links <code>IDeviceFFI</code>, a binary target built from <code>Native/IDeviceFFI</code>, a small Rust library over idevice; it is published as a release asset with idevice's licence beside it</td><td>MIT</td></tr>
+    <tr><td><a href="https://github.com/apple/swift-argument-parser">swift-argument-parser</a></td><td>The <code>eider</code> command line tool</td><td>Apache-2.0</td></tr>
+    <tr><td><a href="https://github.com/iyear/tdl">tdl</a></td><td>Telegram access for the Mac app's App Store section. <strong>Not bundled and not linked:</strong> the app downloads the unmodified upstream release (a pinned version), checks its SHA-256 and runs it as a separate program</td><td>AGPL-3.0</td></tr>
   </tbody>
 </table>
-<p>The command line tool also uses <a href="https://github.com/apple/swift-argument-parser">swift-argument-parser</a> (Apache-2.0).</p>
