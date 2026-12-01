@@ -29,6 +29,33 @@ struct SettingsView: View {
         return "\(short) (\(build))"
     }
 
+    /// Eider's own updates, one row under Version (see also the Updates tab and the
+    /// "Get Eider Updates" card on Sources).
+    @ViewBuilder private var selfUpdateRow: some View {
+        switch model.selfUpdateStatus {
+        case .sourceNotAdded:
+            Button {
+                Task { await model.addSelfSource() }
+            } label: {
+                if model.isAddingSource {
+                    HStack { Text("Adding Eider's Source..."); Spacer(); ProgressView() }
+                } else {
+                    Text("Add Eider's Source")
+                }
+            }
+            .disabled(model.isAddingSource)
+            .accessibilityIdentifier("settings.addEiderSource")
+        case .upToDate:
+            LabeledContent("Updates", value: "Up to Date")
+        case .available(let version):
+            Button("Update to \(version)") {
+                dismiss()
+                model.tab = .updates
+            }
+            .accessibilityIdentifier("settings.updateEider")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -45,6 +72,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: version)
+                    selfUpdateRow
                     Link(destination: Self.repository) {
                         Label("Eider on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                     }

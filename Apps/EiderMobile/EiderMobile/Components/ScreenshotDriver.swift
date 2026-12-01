@@ -11,6 +11,12 @@ import Foundation
 ///   EIDER_SCREEN      browse, search, detail, install, library, updates,
 ///                     updates-cleared, sources, certificates, add-certificate,
 ///                     settings
+///   EIDER_SELF_SOURCE read by MobileModel, not by this driver: the address that stands in
+///                     for Eider's own source (a loopback fixture listing this app's bundle
+///                     id with a higher version). Launch `sources` without EIDER_ADD_SOURCE
+///                     to see the "Get Eider Updates" card, `updates` with
+///                     EIDER_ADD_SOURCE set to the same address to see the self row,
+///                     `settings` for the About row
 ///   EIDER_APP         the app name for detail and install (default: the first)
 ///   EIDER_SEARCH      the search text for `search`
 ///   EIDER_SEED_INSTALLED  any value: record EIDER_APP as installed at 0.1, so

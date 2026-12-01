@@ -19,6 +19,10 @@ struct SourcesView: View {
                     }
                 }
 
+                if model.showsSelfSourceCard {
+                    Section { SelfSourceCard() }
+                }
+
                 if !model.sources.isEmpty {
                     Section {
                         ForEach(model.sources) { source in
@@ -113,6 +117,38 @@ struct SourcesView: View {
                 ImportResultView(result: box.result)
             }
         }
+    }
+}
+
+/// Offers Eider's own source, like Feather offers its repository. Both buttons
+/// are the person's choice: nothing is added until Add Source is tapped, and
+/// Not Now is remembered so the card does not come back.
+private struct SelfSourceCard: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Get Eider Updates").font(.headline)
+                Text("Add Eider's own source. It lists only Eider, and new versions then appear in Updates.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Button {
+                    Task { await model.addSelfSource() }
+                } label: {
+                    if model.isAddingSource { ProgressView() } else { Text("Add Source") }
+                }
+                .primaryActionStyle()
+                .disabled(model.isAddingSource)
+                .accessibilityIdentifier("sources.addEiderSource")
+                Button("Not Now") { model.selfOfferDismissed = true }
+                    .secondaryActionStyle()
+                    .disabled(model.isAddingSource)
+                    .accessibilityIdentifier("sources.dismissEiderOffer")
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
 
