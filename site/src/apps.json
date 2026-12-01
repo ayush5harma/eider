@@ -14,7 +14,18 @@
       "localizedDescription": "Eider for iOS: add sources, browse and download apps, sign them with your own certificate and install them on this device. Open source, MIT licence: https://github.com/ayush5harma/eider",
       "iconURL": "https://ayush5harma.github.io/eider/assets/icon-512.png",
       "category": "utilities",
-      "versions": []
+      "versions": [
+        {
+          "version": "0.2.0",
+          "buildVersion": "2",
+          "date": "2026-12-01",
+          "localizedDescription": "Eider for iOS now updates itself through this source. First release published as an unsigned IPA.",
+          "downloadURL": "https://github.com/ayush5harma/eider/releases/download/v0.2.0/Eider-iOS-0.2.0.ipa",
+          "size": 13432032,
+          "sha256": "1bb121030f6fe3102a7d4a8a807431972c97fe11b5f2380a0e4a7bdc651aee78",
+          "minOSVersion": "17.0"
+        }
+      ]
     }
   ]
 }
