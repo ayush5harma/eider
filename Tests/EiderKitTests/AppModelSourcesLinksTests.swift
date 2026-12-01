@@ -151,9 +151,47 @@ final class AppModelSourcesLinksTests: XCTestCase {
 
     /// One release as GitHub's release list gives it.
     private func release(_ tag: String, prerelease: Bool = true, draft: Bool = false,
-                         url: String? = nil) -> String {
+                         url: String? = nil, assets: String = "[]") -> String {
         let link = url ?? "https://github.com/ayush5harma/eider/releases/tag/\(tag)"
-        return #"{"tag_name":"\#(tag)","html_url":"\#(link)","prerelease":\#(prerelease),"draft":\#(draft)}"#
+        return #"{"tag_name":"\#(tag)","html_url":"\#(link)","prerelease":\#(prerelease),"draft":\#(draft),"assets":\#(assets)}"#
+    }
+
+    /// One uploaded file as GitHub's release list gives it.
+    private func asset(_ name: String, digest: String? = "sha256:" + String(repeating: "ab", count: 32),
+                       url: String? = nil) -> String {
+        let link = url ?? "https://github.com/ayush5harma/eider/releases/download/v0.2.0/\(name)"
+        let digestJSON = digest.map { #""\#($0)""# } ?? "null"
+        return #"{"name":"\#(name)","size":6685165,"digest":\#(digestJSON),"browser_download_url":"\#(link)"}"#
+    }
+
+    /// The updater only gets an archive it can check: the app zip by its exact
+    /// name, on github.com, with the SHA-256 GitHub recorded.
+    func testTheUpdateCheckCarriesTheAppArchiveOnlyWhenItCanBeChecked() async throws {
+        let calls = FakeFetch()
+        func download(_ assets: [String]) async -> AppUpdateAsset? {
+            calls.set(ReleaseCheck.releasesURL, json: "[" + release("v0.2.0", assets: "[" + assets.joined(separator: ",") + "]") + "]")
+            guard case .newer(_, _, let download) = await ReleaseCheck(fetch: calls.fetch, current: "0.1.0").run() else {
+                XCTFail("expected a newer release")
+                return nil
+            }
+            return download
+        }
+        let hex = String(repeating: "ab", count: 32)
+        let found = await download([asset("eider-0.2.0-macos-arm64.tar.gz"), asset("Eider-iOS-0.2.0.ipa"), asset("Eider-0.2.0.zip")])
+        XCTAssertEqual(found, AppUpdateAsset(
+            url: URL(string: "https://github.com/ayush5harma/eider/releases/download/v0.2.0/Eider-0.2.0.zip")!, sha256: hex, size: 6685165))
+        let noDigest = await download([asset("Eider-0.2.0.zip", digest: nil)])
+        XCTAssertNil(noDigest, "no checksum, nothing to check the download against")
+        let shortDigest = await download([asset("Eider-0.2.0.zip", digest: "sha256:abcd")])
+        XCTAssertNil(shortDigest)
+        let otherAlgorithm = await download([asset("Eider-0.2.0.zip", digest: "md5:" + hex)])
+        XCTAssertNil(otherAlgorithm)
+        let elsewhere = await download([asset("Eider-0.2.0.zip", url: "https://evil.example.com/Eider-0.2.0.zip")])
+        XCTAssertNil(elsewhere, "an archive off GitHub is not offered")
+        let otherVersion = await download([asset("Eider-0.1.9.zip")])
+        XCTAssertNil(otherVersion, "only the archive named for the release's own version")
+        let none = await download([])
+        XCTAssertNil(none)
     }
 
     func testTheUpdateCheckAsksOnceAndReportsNewerOrCurrent() async throws {
@@ -163,7 +201,7 @@ final class AppModelSourcesLinksTests: XCTestCase {
             return await ReleaseCheck(fetch: calls.fetch, current: current).run()
         }
         let newer = await check([release("v0.2.0")])
-        XCTAssertEqual(newer, .newer(version: "0.2.0", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.2.0")!))
+        XCTAssertEqual(newer, .newer(version: "0.2.0", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.2.0")!, download: nil))
         let same = await check([release("v0.1.0")])
         XCTAssertEqual(same, .upToDate(current: "0.1.0"))
         let elsewhere = await check([release("v9.0.0", url: "https://evil.example.com/x")])
@@ -182,13 +220,13 @@ final class AppModelSourcesLinksTests: XCTestCase {
             return await ReleaseCheck(fetch: calls.fetch, current: current).run()
         }
         let preRelease = await check([release("v0.1.14"), release("v0.1.13")], current: "0.1.13")
-        XCTAssertEqual(preRelease, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!))
+        XCTAssertEqual(preRelease, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!, download: nil))
 
         // The list is ordered by creation date, not version, and holds other tags
         // (the idevice library's) that are not app versions.
         let mixed = await check([release("idevice-c8fff6d-2"), release("v0.1.9"), release("v0.1.14", prerelease: false),
                                  release("v0.1.10")], current: "0.1.13")
-        XCTAssertEqual(mixed, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!))
+        XCTAssertEqual(mixed, .newer(version: "0.1.14", url: URL(string: "https://github.com/ayush5harma/eider/releases/tag/v0.1.14")!, download: nil))
 
         let draftOnly = await check([release("v0.2.0", draft: true), release("v0.1.13")], current: "0.1.13")
         XCTAssertEqual(draftOnly, .upToDate(current: "0.1.13"), "a draft is not published")

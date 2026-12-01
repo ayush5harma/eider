@@ -11,7 +11,7 @@ struct EiderCommand: AsyncParsableCommand {
         subcommands: [
             SourceCommand.self, SearchCommand.self, InfoCommand.self, InstallCommand.self,
             ListCommand.self, UpdateCommand.self, UninstallCommand.self, OpenCommand.self, ScaleCommand.self,
-            DoctorCommand.self, AppStoreCommand.self,
+            DoctorCommand.self, AppStoreCommand.self, SelfUpdateCommand.self,
         ]
     )
 

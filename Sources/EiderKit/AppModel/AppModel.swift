@@ -65,6 +65,8 @@ public final class AppModel {
     public internal(set) var pendingLink: DeepLink?
     public internal(set) var diagnosis = DiagnosisState.idle
     public internal(set) var releaseCheck = ReleaseCheckState.idle
+    /// The in-app update the release sheet runs, after a check found a newer version.
+    public internal(set) var appUpdate = AppUpdateState.idle
     public var errorMessage: String?
     /// What the last interface-size change will do, for the Library to show.
     public var interfaceScaleNotice: String?
@@ -77,15 +79,17 @@ public final class AppModel {
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let paths: EiderPaths
     @ObservationIgnored let releaseChecker: ReleaseCheck
+    @ObservationIgnored let appUpdater: AppUpdater
 
     public init(
         paths: EiderPaths = EiderPaths(), backend: AppBackend? = nil,
-        releaseCheck: ReleaseCheck = ReleaseCheck(), appStore: AppStoreModel? = nil
+        releaseCheck: ReleaseCheck = ReleaseCheck(), appUpdater: AppUpdater? = nil, appStore: AppStoreModel? = nil
     ) {
         let backend = backend ?? LiveBackend(paths: paths)
         self.paths = paths
         self.backend = backend
         self.releaseChecker = releaseCheck
+        self.appUpdater = appUpdater ?? AppUpdater(paths: paths)
         self.settings = AppSettings.load(from: paths)
         self.appStore = appStore ?? AppStoreModel(paths: paths)
         var reload: (@MainActor () -> Void)?
