@@ -17,6 +17,7 @@ import Foundation
 ///                     to see the "Get Eider Updates" card, `updates` with
 ///                     EIDER_ADD_SOURCE set to the same address to see the self row,
 ///                     `settings` for the About row
+///   EIDER_SETTINGS_SCROLL  `about`: read by SettingsView, scrolls the open sheet to About
 ///   EIDER_APP         the app name for detail and install (default: the first)
 ///   EIDER_SEARCH      the search text for `search`
 ///   EIDER_SEED_INSTALLED  any value: record EIDER_APP as installed at 0.1, so
