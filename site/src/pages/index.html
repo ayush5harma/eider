@@ -86,7 +86,7 @@ brew install --cask eider</code></pre>
   <div class="note">
     <p><strong>First launch.</strong> Eider is ad hoc signed, not notarized. Open it once and approve it in System Settings &gt; Privacy &amp; Security.</p>
   </div>
-  <p>The newest release is always at <a href="{{repo}}/releases/latest">releases/latest</a>. The <a href="{{releases_url}}">releases page</a> lists every release with what was and was not checked in each.</p>
+  <p>The newest release is always at <a href="{{repo}}/releases/latest">releases/latest</a>. Releases before 0.1.19 were taken off the <a href="{{releases_url}}">releases page</a> on 1 December 2026; their tags remain in the repository.</p>
   </div>
 </section>
 
@@ -98,8 +98,8 @@ brew install --cask eider</code></pre>
       <p><strong>Early software.</strong> Version {{version}} is still early 0.1.x software. Expect rough edges, and read <a href="faq.html#limitations">limitations and known issues</a> before installing anything you depend on.</p>
     </div>
     <ul>
-      <li>Each release's notes say what was checked and what was not. The 0.1.7 notes, for example, say Update and Update All had not been run against a real app with a newer version, and the later notes do not report that gap closed.</li>
-      <li>Eider for iOS is not released as an app. Its on-device install has been proved on one iPhone with a hand-written manifest, but not yet with the manifest server set inside the app. The pairing method has been proved from a Mac against that iPhone, not yet from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
+      <li>Each release's notes say what was checked and what was not.</li>
+      <li>Eider for iOS is released as an unsigned IPA that you sign yourself; updating itself through its own source has not yet been run on a real device. Its on-device install has been proved on one iPhone with a hand-written manifest, but not yet with the manifest server set inside the app. The pairing method has been proved from a Mac against that iPhone, not yet from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
       <li>Eider ships no sources and decrypts nothing. Use it only with apps you have the right to run. See <a href="security.html#stance">the no-piracy stance</a>.</li>
     </ul>
     </div>
