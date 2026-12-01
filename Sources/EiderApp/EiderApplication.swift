@@ -98,7 +98,7 @@ enum UpdateRun {
         case .newer(let version, _, .some):
             if await model.installAppUpdate() {
                 finish("updated \(EiderVersion.current) -> \(version)")
-                AppRelauncher.relaunch()
+                AppRelauncher.relaunch(activates: false)
             } else if case .failed(let message) = model.appUpdate {
                 finish("failed: \(message)")
                 NSApp.terminate(nil)
