@@ -248,18 +248,34 @@ struct ReleaseCheckSheet: View {
 /// the Trash.
 @MainActor
 enum AppRelauncher {
-    static func relaunch(_ bundle: URL = Bundle.main.bundleURL, arguments: [String] = []) {
+    /// `activates` is false only for the verification run, which must not take
+    /// the keyboard from whoever is working.
+    static func relaunch(_ bundle: URL = Bundle.main.bundleURL, activates: Bool = true) {
         let configuration = NSWorkspace.OpenConfiguration()
         // Without this LaunchServices only activates the process already running
         // under this bundle id: the old one.
         configuration.createsNewApplicationInstance = true
-        configuration.arguments = arguments
+        configuration.activates = activates
+        // A copy started with its own home (tests, a second library) reopens on it.
+        if let home = ProcessInfo.processInfo.environment["EIDER_HOME"] {
+            configuration.environment = ["EIDER_HOME": home]
+        }
         NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, error in
             Task { @MainActor in
                 if let error {
                     Shared.model.errorMessage = "Eider was updated but could not reopen itself: \(error.localizedDescription) Quit and open it again."
                 } else {
+                    for window in NSApp.windows {
+                        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+                    }
                     NSApp.terminate(nil)
+                    // Reached only when AppKit refuses to quit. Measured 1 Dec 2026:
+                    // with the update sheet still attached, terminate: logged
+                    // "Checking whether app should terminate" and returned, and the
+                    // old copy stayed open beside the new one. The new copy is
+                    // running and nothing is pending (installAppUpdate checked), so
+                    // the old process has nothing left to save.
+                    exit(0)
                 }
             }
         }
