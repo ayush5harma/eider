@@ -22,6 +22,13 @@ struct UpdatesView: View {
                             Button("Check Now") { Task { await model.refreshAllSources() } }
                                 .secondaryActionStyle()
                         }
+                        // Never added silently: the person taps it.
+                        if model.selfUpdateStatus == .sourceNotAdded {
+                            Button("Add Eider's Source") { Task { await model.addSelfSource() } }
+                                .secondaryActionStyle()
+                                .disabled(model.isAddingSource)
+                                .accessibilityIdentifier("updates.addEiderSource")
+                        }
                     }
                 } else {
                     List {
@@ -80,6 +87,10 @@ private struct UpdateRow: View {
             }
             if let job = model.updateJobs[offer.id] {
                 StepList(job: job).font(.caption)
+            }
+            if model.isOwn(offer) {
+                Text("Eider closes while the new version installs. Open it again when the Home Screen icon is ready.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if let notes = offer.version.notes, !notes.isEmpty {
                 MarkdownNotes(notes, font: .caption, maxBlocks: 3, lineLimit: 1).foregroundStyle(.secondary)
