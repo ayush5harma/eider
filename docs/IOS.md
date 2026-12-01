@@ -1,8 +1,6 @@
 # Eider for iOS
 
-The owner's request (2026-11-28): "create ios app for eider with same functionality add ceritifcate section where i can add developer or enterprise certficates like feather also take care of ipa installation on device itself".
-
-So: the Mac app's sources, browsing, versions, downloads, library and updates, on iPhone and iPad, plus two things only the device needs. A **Certificates** section holds the user's own signing certificates. **Install** signs an IPA with one of them and installs it on the same device.
+The Mac app's sources, browsing, versions, downloads, library and updates, on iPhone and iPad, plus two things only the device needs. A **Certificates** section holds the user's own signing certificates. **Install** signs an IPA with one of them and installs it on the same device.
 
 ## Scope
 
@@ -25,7 +23,7 @@ Out of scope: Mac-only engine features (Catalyst conversion, the Mac shims, Inte
 
 ## Signing options
 
-The owner's request (2026-11-28): "refer the installer menu with options [Feather's] add those as well also save installer options chosen once to refer last chosen settings". Feather's options manager was read for the list of options only (it is GPL); the code is Eider's own.
+The Install sheet offers the installer options Feather offers and remembers the last ones chosen. Feather's options manager was read for the list of options only (it is GPL); the code is Eider's own.
 
 ### In the Install sheet
 
@@ -79,7 +77,7 @@ Each process keeps its own copy of each group's data; nothing is shared with any
 
 It is built by the `EiderGroups` target of `Apps/EiderMobile` (arm64, iOS 17) and embedded unlinked as `Eider.app/Frameworks/libEiderGroups.dylib`; Eider itself never loads it.
 
-**Proved on 2026-11-28** with that exact build: iSH 1.3.3 (its own GitHub release, `builds/813/iSH.ipa`) signed on the Mac by EiderSign with the owner's wildcard development certificate and the redirect, installed with `xcrun devicectl device install app`, launched with `devicectl device process launch`, stayed running with the same pid for 12 s in `devicectl device info processes`, and unpacked its root file system (556 files) into `Library/Group Containers/group.app.ish.iSH` of its own container. The same IPA signed without the redirect was not running 2 s after launch. To repeat it:
+**Proved on 2026-11-28** with that exact build: iSH 1.3.3 (its own GitHub release, `builds/813/iSH.ipa`) signed on the Mac by EiderSign with a wildcard development certificate and the redirect, installed with `xcrun devicectl device install app`, launched with `devicectl device process launch`, stayed running with the same pid for 12 s in `devicectl device info processes`, and unpacked its root file system (556 files) into `Library/Group Containers/group.app.ish.iSH` of its own container. The same IPA signed without the redirect was not running 2 s after launch. To repeat it:
 
 ```
 EIDER_SIGN_REAL_APP=/tmp/iSH.app \
@@ -220,7 +218,7 @@ Pairing material grants full access to the device: the app keeps the file in its
 
 ### Measured
 
-On 2026-11-28, from the Mac over Wi-Fi to the iPhone 17 Pro "Sapphire" (iOS 27.3) at `192.168.1.50:49152`, with an RP pairing file converted from the pymobiledevice3 record made on 2026-11-22 (so the conversion is proved), `PairingDeviceTests` through the published build 2 xcframework:
+On 2026-11-28, from the Mac over Wi-Fi to an iPhone 17 Pro (iOS 27.3) at `192.168.1.50:49152`, with an RP pairing file converted from the pymobiledevice3 record made on 2026-11-22 (so the conversion is proved), `PairingDeviceTests` through the published build 2 xcframework:
 
 ```
 check: ready in 0.60 s
@@ -241,8 +239,8 @@ Not yet run: the same flow from the app on the iPhone through LocalDevVPN (10.7.
 - **Xcode project:** after adding or removing files under `Apps/EiderMobile`, regenerate it from a checkout folder named `eider` (XcodeGen names the package group after it, and every id derived from it changes otherwise): `nix run nixpkgs#xcodegen -- generate --spec Apps/EiderMobile/project.yml`. From a worktree, run it through a symlink named `eider` to the worktree.
 - **iOS libraries:** `xcodebuild -scheme EiderInstall -destination 'generic/platform=iOS' build`. The same works for EiderCore, EiderSign and EiderPairing.
 - **Pairing mode:** `swift test --filter EiderPairing` runs the pairing-file and offline installer tests. `EIDER_PAIRING_FILE=<rp file> EIDER_PAIRING_HOST=<phone Wi-Fi IP> EIDER_PAIRING_UDID=<udid> swift test --filter PairingDeviceTests` also installs and uninstalls `/tmp/eider-probe/probe.ipa` (`EIDER_PAIRING_IPA`, `EIDER_PAIRING_BUNDLE_ID` to change it) and cross-checks with `xcrun devicectl device info apps`. A new idevice pin means `Scripts/build-idevice.sh`, a new `idevice-<short commit>` pre-release and the url and checksum in Package.swift.
-- **Device:** the owner's iPhone 17 Pro "Sapphire", iOS 27.3, Developer Mode on, UDID `00008150-0004143802B8401C`.
-  - Signing on the Mac uses the owner's development certificate and a wildcard development profile from team `8RA8L783G3` that includes this device.
+- **Device:** an iPhone 17 Pro, iOS 27.3, Developer Mode on.
+  - Signing on the Mac uses a development certificate and a wildcard development profile that includes this device.
   - Never commit a certificate, profile, p12 or password. Keep test copies outside the repository.
 - **Test apps:** open-source apps from their own releases only, never cracked or paid apps.
 
