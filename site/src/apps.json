@@ -1,0 +1,20 @@
+{
+  "name": "Eider",
+  "identifier": "io.github.ayush5harma.eider.source",
+  "subtitle": "Updates for Eider for iOS",
+  "description": "Eider's own source. It lists one app, Eider for iOS, so the app can offer its own updates. The IPA is unsigned: Eider signs it with your certificate when you install it.",
+  "website": "https://github.com/ayush5harma/eider",
+  "iconURL": "https://ayush5harma.github.io/eider/assets/icon-512.png",
+  "apps": [
+    {
+      "name": "Eider",
+      "bundleIdentifier": "io.github.ayush5harma.EideriOS",
+      "developerName": "Ayush Sharma",
+      "subtitle": "Sources, signing and installs on iPhone and iPad",
+      "localizedDescription": "Eider for iOS: add sources, browse and download apps, sign them with your own certificate and install them on this device. Open source, MIT licence: https://github.com/ayush5harma/eider",
+      "iconURL": "https://ayush5harma.github.io/eider/assets/icon-512.png",
+      "category": "utilities",
+      "versions": []
+    }
+  ]
+}

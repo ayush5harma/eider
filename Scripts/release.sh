@@ -3,10 +3,12 @@
 #
 # Usage: Scripts/release.sh <version>
 #
-# Writes build/release/Eider-<version>.zip and
-# build/release/eider-<version>-macos-arm64.tar.gz, prints their SHA-256
-# values, rewrites the version and sha256 lines in Casks/eider.rb and prints
-# (never runs) the gh command. It does not tag, push or publish.
+# Writes build/release/Eider-<version>.zip,
+# build/release/eider-<version>-macos-arm64.tar.gz and the unsigned
+# build/release/Eider-iOS-<version>.ipa, prints their SHA-256 values, rewrites
+# the version and sha256 lines in Casks/eider.rb, records the IPA in Eider's
+# own source (site/src/apps.json) and prints (never runs) the gh command. It
+# does not tag, push or publish. Commit the cask and the source afterwards.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,6 +53,14 @@ TARBALL="$RELEASE_DIR/eider-$VERSION-macos-arm64.tar.gz"
 COPYFILE_DISABLE=1 tar -czf "$TARBALL" -C "$STAGE" bin share
 rm -rf "$STAGE"
 
+# Eider for iOS, unsigned, and its entry in Eider's own source. The Mac app and
+# the iOS app share one version; build-ios-ipa.sh stops if the iOS project
+# does not carry it. EIDER_RELEASE_NOTES is the line the source shows for it.
+"$ROOT/Scripts/build-ios-ipa.sh" "$VERSION"
+IPA="$RELEASE_DIR/Eider-iOS-$VERSION.ipa"
+"$ROOT/Scripts/own-source.py" --version "$VERSION" --ipa "$IPA" --notes "${EIDER_RELEASE_NOTES:-}"
+IPA_SHA="$(shasum -a 256 "$IPA" | awk '{print $1}')"
+
 ZIP_SHA="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
 TAR_SHA="$(shasum -a 256 "$TARBALL" | awk '{print $1}')"
 
@@ -61,8 +71,9 @@ sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" \
 echo
 echo "zip     $ZIP_SHA  $ZIP"
 echo "tarball $TAR_SHA  $TARBALL"
-echo "updated $CASK"
+echo "ipa     $IPA_SHA  $IPA"
+echo "updated $CASK and site/src/apps.json"
 echo
 echo "To publish (not run by this script):"
 echo "  git tag v$VERSION && git push origin v$VERSION"
-echo "  gh release create v$VERSION \"$ZIP\" \"$TARBALL\" --title \"Eider $VERSION\" --generate-notes"
+echo "  gh release create v$VERSION \"$ZIP\" \"$TARBALL\" \"$IPA\" --title \"Eider $VERSION\" --generate-notes"
