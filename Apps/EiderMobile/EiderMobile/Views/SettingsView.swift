@@ -58,6 +58,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 InstallSetupSections()
 
@@ -77,6 +78,7 @@ struct SettingsView: View {
                         Label("Eider on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
                 }
+                .id("about")
 
                 Section("Licences") {
                     ForEach(Self.licences) { item in
@@ -85,6 +87,15 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+            #if DEBUG
+            // ScreenshotDriver: EIDER_SETTINGS_SCROLL=about shows the About section without a swipe.
+            .task {
+                guard ProcessInfo.processInfo.environment["EIDER_SETTINGS_SCROLL"] == "about" else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                proxy.scrollTo("about", anchor: .top)
+            }
+            #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
