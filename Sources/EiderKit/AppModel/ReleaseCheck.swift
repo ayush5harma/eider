@@ -4,7 +4,9 @@ public enum ReleaseCheckState: Equatable, Sendable {
     case idle
     case checking
     case upToDate(current: String)
-    case newer(version: String, url: URL)
+    /// `download` is the release's app archive when GitHub lists one with a checksum;
+    /// without it the sheet only links to the release page.
+    case newer(version: String, url: URL, download: AppUpdateAsset?)
     case failed(String)
 }
 
@@ -30,6 +32,27 @@ public struct ReleaseCheck: Sendable {
         let tag_name: String
         let html_url: URL
         let draft: Bool?
+        let assets: [Asset]?
+
+        struct Asset: Decodable {
+            let name: String
+            let size: Int64?
+            let digest: String?
+            let browser_download_url: URL
+        }
+
+        /// The app archive of this release, only with what the updater can check:
+        /// the exact name the release script writes, a GitHub https address and
+        /// the SHA-256 GitHub records for the uploaded file ("sha256:<hex>",
+        /// present on Eider-0.1.19.zip on 2026-12-01).
+        func appArchive(version: String) -> AppUpdateAsset? {
+            guard let asset = assets?.first(where: { $0.name == "Eider-\(version).zip" }),
+                  asset.browser_download_url.scheme == "https", asset.browser_download_url.host == "github.com",
+                  let digest = asset.digest?.lowercased(), digest.hasPrefix("sha256:") else { return nil }
+            let hex = String(digest.dropFirst("sha256:".count))
+            guard hex.count == 64, hex.allSatisfy(\.isHexDigit) else { return nil }
+            return AppUpdateAsset(url: asset.browser_download_url, sha256: hex, size: asset.size)
+        }
 
         /// "v0.1.14" -> "0.1.14"; nil for tags that are not app versions, such as
         /// the idevice library's "idevice-c8fff6d-2" assets in the same list.
@@ -60,7 +83,7 @@ public struct ReleaseCheck: Sendable {
             guard release.html_url.scheme == "https", release.html_url.host == "github.com" else {
                 return .failed("The release answer pointed somewhere other than GitHub, so Eider ignored it.")
             }
-            return .newer(version: version, url: release.html_url)
+            return .newer(version: version, url: release.html_url, download: release.appArchive(version: version))
         } catch is CancellationError {
             return .idle
         } catch {

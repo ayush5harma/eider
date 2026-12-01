@@ -134,6 +134,43 @@ extension AppModel {
     }
 
     public func dismissReleaseCheck() {
+        // A running update keeps its sheet: closing it would hide a replace in progress.
+        guard !appUpdate.isWorking else { return }
         releaseCheck = .idle
+        appUpdate = .idle
+    }
+
+    /// Replaces `bundle` (the running app) with the version the last check found.
+    /// True when the new version is in place and the app should relaunch.
+    @discardableResult
+    public func installAppUpdate(replacing bundle: URL = Bundle.main.bundleURL) async -> Bool {
+        guard case .newer(let version, _, let download?) = releaseCheck, !appUpdate.isWorking else { return false }
+        // The update moves the running app to the Trash; an install in flight is
+        // using the helper libraries inside it.
+        guard activity.pendingCount == 0 else {
+            appUpdate = .failed("Wait for the installs in Activity to finish, then update.")
+            return false
+        }
+        appUpdate = .downloading(fraction: nil)
+        do {
+            try await appUpdater.install(version: version, asset: download, replacing: bundle) { [weak self] state in
+                Task { @MainActor in
+                    // Progress arrives on its own tasks; never let a late one undo the end state.
+                    guard let self, self.appUpdate.isWorking else { return }
+                    self.appUpdate = state
+                }
+            }
+            appUpdate = .installed(version: version, bundle: bundle)
+            return true
+        } catch is CancellationError {
+            appUpdate = .idle
+            return false
+        } catch let failure as AppUpdateFailure {
+            appUpdate = .failed(failure.description)
+            return false
+        } catch {
+            appUpdate = .failed("Could not update: \(OperationFailure.wrap(error).message)")
+            return false
+        }
     }
 }
