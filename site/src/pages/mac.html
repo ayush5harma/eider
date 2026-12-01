@@ -39,11 +39,11 @@ description: The Eider Mac app and its install engine: how an IPA becomes a Mac 
 <p>An ad hoc signature gets no keychain, no app groups, no usable OpenGL and no CallKit, so small libraries are linked in (built by <code>Scripts/build-shims.sh</code>):</p>
 <dl>
   <dt>Keychain</dt>
-  <dd>An emulated keychain stored in the app's container, so a sign-in survives a relaunch. <code>--no-keychain</code> opts out. It treats request flags such as <code>kSecUseNoAuthenticationUI</code> as flags, not item attributes.</dd>
+  <dd>An emulated keychain stored in the app's container, so a sign-in survives a relaunch. <code>--no-keychain</code> opts out. It treats request flags such as <code>kSecUseNoAuthenticationUI</code> as flags, not item attributes, and keeps an app's own keys when the keychain refuses them.</dd>
   <dt>App groups</dt>
-  <dd>A writable app-group folder inside the app's own container, because macOS denies an ad hoc signed app its real ones. Each signed group's preferences (NSUserDefaults suites and the CFPreferences functions) are stored under their own domain in the container, since cfprefsd refuses writes to a domain named after one of the app's groups. Apps that read their team id from their own signature get an answer with the same prefix the keychain shim uses.</dd>
+  <dd>A writable app-group folder inside the app's own container, because macOS denies an ad hoc signed app its real ones. Each signed group's preferences (NSUserDefaults suites and the CFPreferences functions) are stored under their own domain in the container, since cfprefsd refuses writes to a domain named after one of the app's groups. Apps that read their team id from their own signature get an answer with the same prefix the keychain shim uses. It also keeps a share sheet open when the app wraps it in a popover of its own, which AppKit otherwise closes the moment the system's picker opens.</dd>
   <dt>OpenGL ES</dt>
-  <dd>Run-time GL lookups are answered by OpenGL ES instead of desktop OpenGL, for apps that link OpenGL ES.</dd>
+  <dd>Run-time GL lookups are answered by OpenGL ES instead of desktop OpenGL, and so is CoreVideo turning a pixel buffer into a texture, for apps that link OpenGL ES.</dd>
   <dt>CallKit</dt>
   <dd>CallKit keys its clients by an application identifier an ad hoc signature cannot carry, so the system refuses the app's call provider and crashes when a call is placed. For apps that link CallKit, the app's own &ldquo;use CallKit for this call?&rdquo; checks answer no, so an app with its own call path (WhatsApp) takes it. An app with no such fallback gains nothing.</dd>
   <dt>Camera</dt>

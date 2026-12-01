@@ -8,13 +8,15 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 <div class="warn">
   <p><strong>Not released as an app.</strong> There is no iOS build on the releases page. You build it from source with Xcode and your own signing identity (see <a href="build.html#ios">building from source</a>). The app is at version 0.2.0 in its project file; iOS 17 is the minimum, and Liquid Glass is used on iOS 26 and later, with fallbacks.</p>
 </div>
-<p>What has and has not been proved, as the project documents record it:</p>
+<p>What has and has not been proved, as the project documents record it. All device runs were on one iPhone 17 Pro running iOS 27.3:</p>
 <ul>
-  <li><strong>Proved (2026-11-28, iPhone 17 Pro, iOS 27.3):</strong> an <code>itms-services</code> install succeeds when the HTTPS server's certificate chains to a root you installed as a profile and turned on in Certificate Trust Settings, even when that root is name-constrained. Later the same day, an app signed on the phone by Eider with a development certificate installed and launched, using a hand-written manifest served from a Mac and the IPA served by Eider on the iPhone.</li>
-  <li><strong>Not yet run:</strong> the whole flow with the manifest server set inside the app on the device. The parts are tested on the Mac, where the Mac's own LAN address stands in for the iPhone's.</li>
+  <li><strong>Proved (2026-11-28):</strong> an <code>itms-services</code> install succeeds when the HTTPS server's certificate chains to a root you installed as a profile and turned on in Certificate Trust Settings, even when that root is name-constrained. Later the same day, with a hand-written manifest served from a Mac and the IPA served by Eider on the iPhone, iTorrent 2.2.0, signed on the phone by Eider with a development certificate, installed and launched.</li>
+  <li><strong>Proved (2026-11-28):</strong> signing with the app-group redirect. iSH 1.3.3 was signed on a Mac by EiderSign with a wildcard development certificate, installed with <code>devicectl</code> and stayed running for 12 seconds; the same IPA signed without the redirect was not running 2 seconds after launch.</li>
+  <li><strong>Proved from a Mac (2026-11-28):</strong> the pairing method. Over Wi-Fi from a Mac to the iPhone, a check took 0.60 s, an install of a small probe app 1.09 s and an uninstall 0.68 s, confirmed with <code>devicectl</code>; a pairing file the phone did not know was refused. See <a href="#pairing-measured">what was measured</a>.</li>
+  <li><strong>Not yet run:</strong> the whole manifest-server flow with the server set inside the app on the device. The parts are tested on the Mac, where the Mac's own LAN address stands in for the iPhone's.</li>
+  <li><strong>Not yet run:</strong> the pairing method from the app on the iPhone through LocalDevVPN (10.7.0.1), with a large IPA (upload speed through the VPN is unmeasured), and its timeouts on the device itself.</li>
   <li><strong>Not yet verified:</strong> Safari taking a loopback profile URL for the root profile on the device; signing and repack timings on the device (on the Mac, a 99.8 MB IPA packed in 0.39 s and unpacked in 0.5 s in a debug build).</li>
-  <li><strong>Not in the build yet:</strong> the library behind the Pairing (fully local) method. Its screens and settings exist, but the pairing service is a placeholder that says &ldquo;Pairing install is not in this build yet.&rdquo;</li>
-  <li><strong>Out of scope for now:</strong> the Mac-only engine features (Catalyst conversion, shims, Interface Size, diagnostics of launched apps) and tweak injection.</li>
+  <li><strong>Out of scope for now:</strong> the Mac-only engine features (Catalyst conversion, shims, Interface Size, diagnostics of launched apps).</li>
 </ul>
 
 <h2 id="features">What it does</h2>
@@ -38,7 +40,7 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 </ul>
 
 <h2 id="signing">Signing</h2>
-<p>Signing runs on the device in <code>EiderSign</code>: the vendored zsign sources (MIT) built against OpenSSL, behind a small Swift API. Options, all off or unchanged by default:</p>
+<p>Signing runs on the device in <code>EiderSign</code>: the vendored zsign sources (MIT) built against OpenSSL, behind a small Swift API. Options, off or unchanged by default except where noted; the choices made at install are remembered for the next install (name, bundle id and version per app):</p>
 <table>
   <thead><tr><th>Option</th><th>Effect</th></tr></thead>
   <tbody>
@@ -48,12 +50,15 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
     <tr><td>Remove Supported Devices</td><td>Removes <code>UISupportedDevices</code>, which limits an app to listed device models.</td></tr>
     <tr><td>Enable File Sharing</td><td>Sets <code>UIFileSharingEnabled</code> and <code>UISupportsDocumentBrowser</code>, so the app's Documents folder shows in the Files app.</td></tr>
     <tr><td>Remove URL Schemes</td><td>Removes <code>CFBundleURLTypes</code>, so the app claims no URL schemes.</td></tr>
+    <tr><td>Libraries</td><td>Copies <code>.dylib</code> files and <code>.framework</code> folders into <code>Frameworks/</code> and adds a load command for each to the main executable.</td></tr>
+    <tr><td>Redirect App Groups</td><td>On by default. A wildcard profile cannot grant app groups, so a re-signed app that declares them would find no group container. When that is the case, Eider injects a small library that points each group at a folder in the app's own container. Nothing is shared with any other app.</td></tr>
   </tbody>
 </table>
+<p>The project's notes list more options than this table (appearance, minimum iOS, removing extensions, a Watch app or files, bundle id and name replacements, custom entitlements limited to what the profile grants). Every extension is signed with the signing profile, not only the main app. Feather's &ldquo;PPQ protection&rdquo; and its bundled tweak loaders are not implemented.</p>
 <p>Between download and install, Eider unpacks the IPA, signs <code>Payload/&lt;name&gt;.app</code> and repacks it uncompressed, keeping permissions and symlinks. Entries with absolute paths, <code>..</code> or symlinks out of the work directory are refused.</p>
 
 <h2 id="install-methods">Installing on the device itself</h2>
-<p>iOS installs an app from an <code>itms-services://?action=download-manifest&amp;url=&lt;https manifest&gt;</code> link. Eider offers two methods, chosen in Settings. The manifest server is the default.</p>
+<p>iOS installs an app from an <code>itms-services://?action=download-manifest&amp;url=&lt;https manifest&gt;</code> link. Eider offers two methods, chosen in Settings.</p>
 
 <h3 id="manifest-rule">The measured iOS 27 rule: the manifest must be external</h3>
 <p>Measured on 2026-11-28 on an iPhone running iOS 27.3: the device's installation daemon, <code>appstored</code>, refuses a manifest URL that points at the iPhone itself, before it connects at all, at loopback (<code>https://127.0.0.1:...</code>) and at the iPhone's own Wi-Fi address alike. The device log:</p>
@@ -171,16 +176,28 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
   </table>
 </details>
 
-<h3 id="pairing">Method 2: Pairing (fully local) <span class="tag">Not in the build yet</span></h3>
-<p>The second method needs no manifest server. It reaches the iPhone's own installation service through a loopback VPN, using a pairing file, and uploads the signed IPA to it directly. The screens and settings for it exist in the app; the library that performs the install is a placeholder, so choosing it today reports that it is not in this build.</p>
-<p>Setup, as the app lays it out:</p>
+<h3 id="pairing">Method 2: Pairing (fully local)</h3>
+<p>The second method needs no manifest server and no certificate profile. Eider talks to the iPhone's own installation service, the one Xcode and Finder use, through a loopback VPN on the phone, and uploads the signed IPA to it directly. It is built in <code>EiderPairing</code> on <code>IDeviceFFI</code>, a small Rust library over the MIT-licensed <a href="https://github.com/jkcoxson/idevice">idevice</a>, which Package.swift fetches as a binary release asset. It is chosen in Settings under Install on this iPhone.</p>
+<p>How it works, as the project's notes record it:</p>
 <ol>
-  <li><strong>A pairing file</strong>, made once on a computer this iPhone trusts, and imported into Eider. It grants full access to the iPhone, so keep it private; Eider keeps it in the Keychain on this device only, never as a file.</li>
-  <li><strong>Get LocalDevVPN</strong>, a free app that loops the iPhone's traffic back to itself. It sends nothing anywhere else.</li>
-  <li><strong>Turn on LocalDevVPN</strong>: Eider opens it, it switches the VPN on and returns to Eider.</li>
+  <li><strong>LocalDevVPN</strong>, an App Store app, runs a VPN on the iPhone that routes <code>10.7.0.1</code> back to the phone itself, so Eider can open a connection to the phone's own RemotePairing service, the one a Mac uses over Wi-Fi on iOS 17.4 and later.</li>
+  <li><strong>Pair-verify</strong> with a pairing file proves Eider holds a key the phone already trusts. Eider never runs pair-setup, which would show a Trust dialog; a rejected file is reported as an error.</li>
+  <li><strong>Install.</strong> The signed IPA is uploaded over AFC to the phone's staging folder, then the installation service installs it and reports percent complete. Every step has an upper bound, so a phone that sleeps mid-install does not block the app for good.</li>
 </ol>
-<p>Check Again asks the service, through the VPN, whether the pairing file is accepted. The project's <a href="{{releases_url}}">releases</a> include a prebuilt framework of the MIT-licensed idevice library, labelled as made for Eider's pairing mode; it is not yet wired into the app.</p>
-<p>The project's notes record open bug reports on iOS 27 against Feather's equivalent modes. Nothing about this method has been proved on a device yet.</p>
+<p>What you need:</p>
+<ul>
+  <li><strong>A pairing file in idevice's RP format</strong> for this iPhone, made on a computer the iPhone has paired with and imported into Eider. A lockdown pairing file (idevicepair, Jitterbug, a Mac's lockdown records) is refused by name. A pymobiledevice3 record has the keys but no identifier, so Eider refuses it and says how to convert it with <code>Scripts/rppairing-from-pymobiledevice3.sh</code> in the repository. The pairing file grants full access to the iPhone, so keep it private; the app keeps it in its own container or the Keychain and never logs it.</li>
+  <li><strong>LocalDevVPN</strong> from the App Store, switched on while installing. With it off, the check reports the phone as unreachable and the install says to turn it on.</li>
+  <li>The app must be signed for the device, as for the manifest server method; pairing only replaces the delivery.</li>
+</ul>
+<h4 id="pairing-measured">What was measured</h4>
+<p>On 2026-11-28, from a Mac over Wi-Fi to the iPhone 17 Pro (iOS 27.3), with a pairing file converted from a pymobiledevice3 record, through the published build of the library:</p>
+<ul>
+  <li>check: ready in 0.60 s; with an unknown pairing file: refused, &ldquo;pair-verify failed&rdquo;;</li>
+  <li>install of a small probe app: 1.09 s with 16 progress events, and <code>devicectl</code> then showed it installed;</li>
+  <li>uninstall: 0.68 s, and <code>devicectl</code> then showed it gone.</li>
+</ul>
+<p>One run in between reported the phone unreachable while it was idle; a ping woke it and the next run passed. Over Wi-Fi from another computer a dozing phone can look unreachable. Through LocalDevVPN on the phone itself the app is awake, so this should not apply, but that is not measured. Not yet run: the same flow from the app on the iPhone through LocalDevVPN, a large IPA, and a timeout on the device itself. The project's notes also record open bug reports on iOS 27 against Feather's equivalent modes.</p>
 
 <h2 id="architecture">How it is built</h2>
 <table>
@@ -189,7 +206,8 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
     <tr><td><code>EiderCore</code></td><td>macOS, iOS</td><td>The platform-neutral half: catalog, downloads, update matching, version compare, paths, image cache, browse index, source list import and export. The Mac code re-exports it.</td></tr>
     <tr><td><code>EiderSign</code></td><td>macOS, iOS</td><td>Signing: vendored zsign (MIT) against OpenSSL, plus certificate import and inspection (p12, mobileprovision, OCSP).</td></tr>
     <tr><td><code>EiderInstall</code></td><td>macOS, iOS</td><td>Unpack and repack IPAs (ZIPFoundation, MIT), the device's own HTTPS server for the IPA, the manifest server URL, and the <code>itms-services</code> hand-off.</td></tr>
-    <tr><td><code>Apps/EiderMobile</code></td><td>iOS</td><td>The SwiftUI app, an Xcode project depending on the three libraries above.</td></tr>
+    <tr><td><code>EiderPairing</code></td><td>macOS, iOS</td><td>Pairing mode: install through the iPhone's own installation service over RemotePairing and LocalDevVPN, on <code>IDeviceFFI</code> (idevice, MIT, a binary release asset).</td></tr>
+    <tr><td><code>Apps/EiderMobile</code></td><td>iOS</td><td>The SwiftUI app, an Xcode project depending on the libraries above.</td></tr>
   </tbody>
 </table>
 <p>No code is taken from Feather, PlayCover or PlayTools (GPL and AGPL); Feather was read for approach only. See <a href="build.html#licences">licences</a>.</p>
