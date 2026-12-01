@@ -139,6 +139,9 @@ def main() -> None:
         shutil.copy2(asset, DIST / "assets" / asset.name)
     for name in SCREENSHOTS:
         shutil.copy2(ROOT / "docs" / "images" / name, DIST / "images" / name)
+    # Eider's own source, at the address Eider for iOS offers to add (it lists
+    # only Eider for iOS; Scripts/own-source.py adds each release to it).
+    shutil.copy2(SRC / "apps.json", DIST / "apps.json")
 
     template = (SRC / "template.html").read_text()
     for stem, _ in PAGES:

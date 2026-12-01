@@ -183,17 +183,102 @@ struct ReleaseCheckSheet: View {
             case .upToDate(let current):
                 Text("Eider is up to date").font(.title3.bold())
                 Text("You have version \(current), the newest release.")
-            case .newer(let version, let url):
+            case .newer(let version, let url, let download):
                 Text("Eider \(version) is available").font(.title3.bold())
-                Link("Open the release page", destination: url)
+                Text("You have version \(EiderVersion.current).")
+                Link("Read what changed", destination: url)
+                if download != nil { updateProgress }
             case .failed(let message):
                 Text("Could not check").font(.title3.bold())
                 Text(message)
             }
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).primaryActionStyle() }
+            HStack {
+                Spacer()
+                if canUpdate {
+                    Button("Later") { dismiss() }.secondaryActionStyle()
+                    Button("Update and Relaunch") {
+                        Task { if await model.installAppUpdate() { AppRelauncher.relaunch() } }
+                    }
+                    .keyboardShortcut(.defaultAction).primaryActionStyle()
+                } else {
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.defaultAction).primaryActionStyle()
+                        .disabled(model.appUpdate.isWorking)
+                }
+            }
         }
         .padding(20)
         .frame(width: 420)
+        .interactiveDismissDisabled(model.appUpdate.isWorking)
+    }
+
+    /// The button is offered while a checked download exists and nothing is running or done.
+    private var canUpdate: Bool {
+        guard case .newer(_, _, .some) = model.releaseCheck else { return false }
+        switch model.appUpdate {
+        case .idle, .failed: return true
+        case .downloading, .verifying, .installing, .installed: return false
+        }
+    }
+
+    @ViewBuilder private var updateProgress: some View {
+        switch model.appUpdate {
+        case .idle:
+            Text("Eider downloads the new version from GitHub, checks it, moves this one to the Trash and opens the new one.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        case .downloading(let fraction):
+            if let fraction {
+                ProgressView("Downloading...", value: fraction)
+            } else {
+                ProgressView("Downloading...")
+            }
+        case .verifying: ProgressView("Checking the download...")
+        case .installing: ProgressView("Installing...")
+        case .installed(let version, _):
+            ProgressView("Opening Eider \(version)...")
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Opens the bundle now at this app's path (the new version, once an update
+/// has replaced it) and ends this process, which still runs the old code from
+/// the Trash.
+@MainActor
+enum AppRelauncher {
+    /// `activates` is false only for the verification run, which must not take
+    /// the keyboard from whoever is working.
+    static func relaunch(_ bundle: URL = Bundle.main.bundleURL, activates: Bool = true) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        // Without this LaunchServices only activates the process already running
+        // under this bundle id: the old one.
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = activates
+        // A copy started with its own home (tests, a second library) reopens on it.
+        if let home = ProcessInfo.processInfo.environment["EIDER_HOME"] {
+            configuration.environment = ["EIDER_HOME": home]
+        }
+        NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, error in
+            Task { @MainActor in
+                if let error {
+                    Shared.model.errorMessage = "Eider was updated but could not reopen itself: \(error.localizedDescription) Quit and open it again."
+                } else {
+                    for window in NSApp.windows {
+                        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+                    }
+                    NSApp.terminate(nil)
+                    // Reached only when AppKit refuses to quit. Measured 1 Dec 2026:
+                    // with the update sheet still attached, terminate: logged
+                    // "Checking whether app should terminate" and returned, and the
+                    // old copy stayed open beside the new one. The new copy is
+                    // running and nothing is pending (installAppUpdate checked), so
+                    // the old process has nothing left to save.
+                    exit(0)
+                }
+            }
+        }
     }
 }
 

@@ -63,6 +63,11 @@ move `Eider.app` to `/Applications`.
 Eider is not notarized by Apple. The first time you open it, macOS will ask
 you to approve it once in System Settings > Privacy & Security.
 
+To update later, choose **Help > Check for Updates...** and then **Update and
+Relaunch**, or run `eider self-update`. Eider downloads the release's zip from
+GitHub, checks it against the checksum GitHub lists, and moves the old version
+to the Trash.
+
 ## Get started
 
 1. Open Eider and go to **Sources**. Paste the address of a source and click Add.
@@ -116,6 +121,7 @@ Every command takes `--json`.
 | `eider scale <bundle-id> <size>` | Change how large an app draws, no reinstall |
 | `eider uninstall <bundle-id>` | Move an app to the Trash |
 | `eider appstore search\|get` | Search the App Store; get a free app through the Telegram bot |
+| `eider self-update` | Replace Eider.app with the newest release (`--check` only looks) |
 
 Options, exit codes and the diagnosis codes `doctor` prints are in the
 [command line reference](https://ayush5harma.github.io/eider/cli.html).
@@ -128,8 +134,15 @@ ad hoc or enterprise certificates. It signs an app on the device with one of
 them and installs it there, either through a small manifest server you run or
 through a fully local pairing mode.
 
-There is no iOS download yet: you build it with Xcode and your own signing
-identity. [docs/IOS.md](docs/IOS.md) says how, what has been proved on real
+Each release carries `Eider-iOS-<version>.ipa`. It is **unsigned**: sign it
+with your own certificate and install it with the signing tool you already
+use, or build the app with Xcode. After that Eider keeps itself up to date:
+add its own source from the card on the Sources tab
+(`https://ayush5harma.github.io/eider/apps.json`, which lists only Eider) and
+new versions appear in Updates, signed with your certificate like any other
+app. Eider never adds that source by itself.
+
+[docs/IOS.md](docs/IOS.md) says how to build it, what has been proved on real
 devices and what has not been measured yet.
 
 ## What works and what does not

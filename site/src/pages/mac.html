@@ -100,5 +100,15 @@ eider doctor com.example.app --settle 15</code></pre>
 </ul>
 <p>The code strings are a stable contract: codes are added, never renamed. With <code>--json</code>, the diagnosis is machine-readable.</p>
 
+<h2 id="self-update">Updating Eider</h2>
+<p>Help &gt; Check for Updates... asks GitHub for Eider's releases, only when you choose it. When a newer one exists, the sheet shows its version, a link to what changed, and <strong>Update and Relaunch</strong>. Eider then:</p>
+<ol>
+  <li>downloads <code>Eider-&lt;version&gt;.zip</code> from the release on github.com, over https;</li>
+  <li>checks the file against the SHA-256 GitHub lists for it;</li>
+  <li>unpacks it and requires exactly one <code>Eider.app</code> with Eider's bundle id, the expected version and a signature that verifies;</li>
+  <li>moves the running version to the Trash, puts the new one in its place and reopens.</li>
+</ol>
+<p>If any check fails nothing is changed, and if the last step fails the old version is put back. Eider waits for installs in Activity to finish first. <code>eider self-update</code> does the same from a terminal. Eider is ad hoc signed, so there is no developer identity to check the update against: the trust is in what GitHub lists for the release, the same as downloading the zip yourself. An app opened from a disk image or straight from Downloads may be running from a read-only copy; Eider then asks you to move it to Applications first.</p>
+
 <h2 id="legacy">Not in Eider</h2>
 <p>Game controls through PlayTools exist only in the <code>legacy/</code> shell installer, not in Eider. See <a href="faq.html#limitations">limitations</a> for what else does not work.</p>
