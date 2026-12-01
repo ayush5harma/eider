@@ -16,14 +16,20 @@ extension MobileModel {
     /// The Mac's matching rule over this device's records, off the main actor:
     /// a big catalog times the library is real work.
     func recomputeUpdates() async {
-        let installed = installed
+        let installed = updateCandidates()
         let catalog = catalog
+        let own = runningBundleID
+        let ownSource = selfSourceURL
         // A source refresh and an install finishing together each start one; the
         // older snapshot must not land last and bring back an installed update.
         updatesGeneration += 1
         let generation = updatesGeneration
         let computed = await Task.detached(priority: .utility) {
-            UpdateChecker.updates(installed: installed, catalog: catalog)
+            // Eider's own offer last: it is how Update All is ordered, and the list agrees with it.
+            SelfUpdate.ownOfferLast(
+                SelfUpdate.restrictingOwnOffer(
+                    UpdateChecker.updates(installed: installed, catalog: catalog), ownBundleID: own, sourceURL: ownSource),
+                ownBundleID: own)
         }.value
         guard generation == updatesGeneration else { return }
         updates = computed
@@ -67,7 +73,8 @@ extension MobileModel {
         }
         isUpdatingAll = true
         defer { isUpdatingAll = false }
-        for offer in updates {
+        // Installing Eider ends the app, so its own update goes after every other one.
+        for offer in SelfUpdate.ownOfferLast(updates, ownBundleID: runningBundleID) {
             guard let source = sources.first(where: { $0.url == offer.sourceURL }),
                   let ipa = await download(offer.version, of: offer.app, from: source, key: offer.id)
             else { continue }
@@ -190,7 +197,9 @@ extension MobileModel {
         learned.build = info.build
         if learned.origin == nil { learned.name = info.name }
         do {
-            try await library.record(record)
+            // Eider itself is an in-memory record (MobileModel+SelfUpdate): keeping one under
+            // the running id would list the app in Library and shadow the live version.
+            if record.bundleID != runningBundleID { try await library.record(record) }
             try await library.update(learned)
         } catch {
             report(error)
