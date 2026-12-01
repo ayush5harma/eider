@@ -86,6 +86,10 @@ final class MobileModel {
     /// Update All runs one job at a time; the Updates row shows its steps.
     var updateJobs: [String: InstallJob] = [:]
     var isUpdatingAll = false
+    /// "Not Now" on the Sources card offering Eider's own source; the card does not return.
+    var selfOfferDismissed = UserDefaults.standard.bool(forKey: MobileModel.selfOfferDismissedKey) {
+        didSet { UserDefaults.standard.set(selfOfferDismissed, forKey: MobileModel.selfOfferDismissedKey) }
+    }
 
     // Certificates
     var certificates: [CertificateRecord] = []
