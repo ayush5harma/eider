@@ -31,6 +31,7 @@ app import EiderKit alone. Directories marked (Core) below live in
 | `Downloads/` (Core) | fetching IPAs | `DownloadManager`, `DownloadEvent` |
 | `Updates/` (Core) | installed version against catalog version, written against `InstalledRecord` (which `InstalledApp` adopts) so the iOS app can bring its own record type | `UpdateChecker`, `UpdateOffer` (EiderKit names `UpdateOffer<InstalledApp>` `AvailableUpdate`), `AppVersion`, `InstallOrigin` |
 | `Browse/` (Core) | the catalog flattened for search | `BrowseIndex`, `BrowseFilter`, `InstallStatus` |
+| `Setup/` (Core) | the setup file a Mac copies into the iOS app: parsing, import decisions and the result file (docs/IOS.md, "Setup file") | `SetupInbox`, `SetupImporter`, `SetupTarget`, `SetupResult` |
 | `Diagnostics/` | why an installed app did not launch | `LaunchProbe`, `LaunchDiagnosis`, `LaunchClassifier` |
 
 ## Rules every module follows

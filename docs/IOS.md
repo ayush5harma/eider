@@ -18,6 +18,7 @@ The Mac app's sources, browsing, versions, downloads, library and updates, on iP
   - One certificate is the default.
 - **Signing options.** The installer options Feather offers, including library injection and an app-group redirect, remembered between installs. See "Signing options" below.
 - **Install on this device.** See "Installing" below.
+- **Setup file.** A Mac that set the iPhone up can hand Eider its sources, certificate, pairing file and the origins of the apps it installed. See "Setup file" below.
 
 Out of scope: Mac-only engine features (Catalyst conversion, the Mac shims, Interface Size, diagnostics of launched apps).
 
@@ -233,6 +234,59 @@ devicectl after uninstall: installed=false
 Build 1 gave the same result (check 0.32 s, install 1.26 s, uninstall 0.70 s). One run in between got `unreachable("no answer from 192.168.1.50:49152 within 5000 ms")` while the phone was idle. A ping woke it, and the next run passed. Over Wi-Fi from another computer, a dozing phone can look unreachable; through LocalDevVPN on the phone itself the app is awake, so this should not apply, but that is not measured.
 
 Not yet run: the same flow from the app on the iPhone through LocalDevVPN (10.7.0.1), a large IPA (upload speed through the VPN is unmeasured), and a timeout on the device itself (the bounds are tested offline against a loopback socket that accepts and stays silent).
+
+## Setup file
+
+After a Mac has installed Eider and other apps on a freshly erased iPhone, it copies `EiderSetup.json` into Eider's Documents (top level), so that Eider already has the sources and the certificate, and Updates follows the apps the Mac installed. Eider looks for the file at launch and every time it becomes active, imports it, deletes it, writes `EiderSetup.result.json` in the same place for the Mac to read back, and shows an alert saying what arrived. An Eider that is already in front does not look again until it is relaunched or comes back to the front.
+
+```json
+{
+  "format": "eider-setup",
+  "version": 1,
+  "sources": ["https://example.com/source.json"],
+  "certificates": [
+    { "p12": "<base64 of the .p12>", "password": "<p12 password>", "provision": "<base64 of the .mobileprovision>", "default": true }
+  ],
+  "pairingFile": "<base64 of an RP pairing file>",
+  "origins": [
+    { "bundleIdentifier": "com.example.app", "name": "Example", "sourceURL": "https://example.com/source.json", "version": "1.2.3" }
+  ]
+}
+```
+
+Every section is optional and unknown keys are ignored. A `format` other than `eider-setup` or a `version` other than 1 imports nothing. Importing the same file twice leaves the same state.
+
+- **sources** are added as the Sources tab adds them: https only, fetched and parsed. One already added is `present`, without a fetch.
+- **certificates** go into the same store as the Certificates tab's: the signer opens the .p12 with the password and checks it against the profile, and the password goes into the Keychain. An entry with the same certificate name, certificate expiry and profile UUID as a stored one is `present` and not stored again (the .p12's bytes differ at every export). `default: true` makes it the default.
+- **pairingFile** is validated and stored as the pairing setup screen does it. It does not change the install method, which stays what Settings says.
+- **origins** describe apps Eider did not install. Each becomes a record like the ones Eider keeps for its own installs, listed in Library, with no certificate and no build number. A record with the same bundle id is updated, not added again; if its source and listed name agree with the file, the listed id it knows is kept (see "Provenance and update matching" in docs/ARCHITECTURE.md). An origin naming Eider's own bundle id is `present` and records nothing: Eider follows itself through its own source.
+
+For Updates to follow an origin, `version` is the installed `CFBundleShortVersionString` (a source's newer version is offered, an equal one is not), `bundleIdentifier` is the installed id and `name` the name the source lists the app under. `sourceURL` should be that of a source in the list, written the same way; while it is not, or does not list the app under that id and name, the usual fallback applies (any source listing a single name under the bundle id). An app installed under an id its source does not list is not matched.
+
+```json
+{
+  "format": "eider-setup-result",
+  "version": 1,
+  "importedAt": "2026-12-25T10:00:00Z",
+  "ok": true,
+  "error": null,
+  "sources":      { "added": ["url"], "present": ["url"], "failed": [ { "item": "url", "reason": "text" } ] },
+  "certificates": { "added": ["certificate name"], "present": ["certificate name"], "failed": [ { "item": "index 0", "reason": "text" } ] },
+  "pairing":      "imported | present | absent | failed: reason",
+  "origins":      { "added": ["bundle id"], "present": ["bundle id"], "failed": [ { "item": "bundle id", "reason": "text" } ] }
+}
+```
+
+`ok` is true only when nothing failed. `error` is set when the whole file was refused. An entry that cannot be read is named by its position (`index 0`), and a section that is not a list by its name. The result of an earlier import is removed as soon as a new file is taken, so a result that is there belongs to the last file.
+
+**Security.** The file holds a private key, its password and possibly a pairing file, so:
+
+- It is read into memory and deleted before anything is done with it, whether or not the import then succeeds. While it is in Documents it is visible in the Files app and can be in a backup.
+- A file over 4 MB or a symbolic link is deleted and refused.
+- Nothing from it is logged, and the result holds no secret.
+- Whoever can write into Eider's Documents (a paired computer, or the person through the Files app) can add sources, a certificate and a pairing file without being asked. Eider takes it as the owner's own doing. An `eider://` link does not reach this path, and a file opened into Eider from another app lands in `Documents/Inbox`, which is not looked at.
+
+The Mac should copy the file while Eider is not running, or under another name followed by a rename, so that Eider cannot take a half-written one; then launch Eider. The parts are tested on the Mac (`swift test --filter SetupImportTests`).
 
 ## Updating Eider itself
 
