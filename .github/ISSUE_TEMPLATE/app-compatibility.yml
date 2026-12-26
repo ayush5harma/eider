@@ -54,7 +54,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics output
-      description: Paste the diagnostics Eider prints for the installed app (the app's Diagnose action, or the CLI diagnose command).
+      description: Paste what Eider prints for the installed app (Diagnose in the app's Library, or `eider doctor <bundle-id>`). Remove anything private.
       render: shell
     validations:
       required: true

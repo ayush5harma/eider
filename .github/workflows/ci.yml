@@ -4,14 +4,28 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Build the site
+        run: python3 site/build.py
+
+      - name: Check links and anchors
+        run: python3 site/check_links.py site/dist
+
   build:
     # macos-26 is the newest Apple silicon image in the actions/runner-images
     # README (macos-latest points at it too); macos-14 images were retired
     # on 2026-11-02.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Build
         run: swift build

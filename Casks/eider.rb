@@ -8,7 +8,7 @@ cask "eider" do
   homepage "https://github.com/ayush5harma/eider"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Eider.app"
   binary "#{appdir}/Eider.app/Contents/Resources/cli/bin/eider"

@@ -93,7 +93,7 @@ eider uninstall com.example.app --remove-data      <span class="cmt"># to the Tr
     <tr><td><code>--bundle-id &lt;id&gt;</code></td><td>Install under this bundle id instead of the app's own.</td></tr>
     <tr><td><code>--remove-extensions</code></td><td>Drop app extensions, a common reason an app fails to sign or open.</td></tr>
     <tr><td><code>--reset</code></td><td>Clear the app's saved data first. The app must be quit.</td></tr>
-    <tr><td><code>--force</code></td><td>Replace a same-named app even if its bundle id differs.</td></tr>
+    <tr><td><code>--force</code></td><td>Replace an app at the destination that Eider did not install.</td></tr>
     <tr><td><code>--json</code></td><td>One JSON object per line; the last is the result.</td></tr>
   </tbody>
 </table>
@@ -129,7 +129,7 @@ eider install https://example.com/App.ipa --remove-extensions</code></pre>
 <h2 id="self-update"><code>eider self-update</code></h2>
 <pre><code>eider self-update [--check] [--json]</code></pre>
 <p>Replace the Eider.app this command is inside with the newest release: the same steps as Help &gt; Check for Updates... &gt; Update and Relaunch in the app, described under <a href="mac.html#self-update">updating Eider</a>. <code>--check</code> only says whether a newer release exists. The old version goes to the Trash. A running Eider keeps running as the old version until you quit and reopen it.</p>
-<p>It refuses, changing nothing, when the command is not inside an app bundle (installed from the tarball: <code>selfupdate.not_in_app</code>), when the release lists no app archive with a checksum (<code>selfupdate.no_archive</code>), and when a check of the download fails (<code>selfupdate.failed</code>). With Homebrew, <code>brew upgrade --cask eider</code> keeps Homebrew's own record in step.</p>
+<p>It refuses, changing nothing, when the command is not inside an app bundle (installed from the tarball: <code>selfupdate.not_in_app</code>), when the release lists no app archive with a checksum (<code>selfupdate.no_archive</code>), and when a check of the download fails (<code>selfupdate.failed</code>). With Homebrew, <code>brew upgrade --cask ayush5harma/eider/eider</code> keeps Homebrew's own record in step.</p>
 
 <h2 id="appstore"><code>eider appstore</code></h2>
 <pre><code>eider appstore search &lt;term&gt; [--limit &lt;n&gt;] [--country &lt;cc&gt;] [--json]

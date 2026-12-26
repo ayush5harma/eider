@@ -41,7 +41,7 @@ struct InstallCommand: AsyncParsableCommand {
     @Flag(name: .customLong("reset"), help: "Clear the app's saved data first (the app must be quit).")
     var reset = false
 
-    @Flag(help: "Replace a same-named app even if its bundle id differs.")
+    @Flag(help: "Replace an app at the destination that Eider did not install.")
     var force = false
 
     @OptionGroup var common: CommonOptions

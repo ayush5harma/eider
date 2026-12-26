@@ -8,6 +8,11 @@ tab and choose "Report a vulnerability"
 public issue for a vulnerability. Include the Eider version, macOS version,
 and the smallest input that reproduces the problem.
 
+If that button is not there, open a bug report that asks for a private way to
+send a security report, and put no detail of the problem in it.
+
+Only the latest release is supported.
+
 ## Scope
 
 In scope:

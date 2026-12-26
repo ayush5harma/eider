@@ -2,14 +2,23 @@
 
 ## Build and test
 
-Requires macOS 14 or later, Apple silicon, and a Swift toolchain (Xcode or
-the Command Line Tools).
+Requires macOS 14 or later, Apple silicon and Xcode. With only the Command
+Line Tools, `swift build --product eider` builds the command-line tool, but the
+Mac app and the tests do not build.
 
 ```
 swift build
 swift test
 Scripts/build-shims.sh      # compiles the shims into build/shims, when present
 Scripts/make-app.sh         # assembles and ad hoc signs build/Eider.app
+```
+
+CI runs these on every pull request, and builds the documentation site and
+checks its links:
+
+```
+python3 site/build.py
+python3 site/check_links.py site/dist
 ```
 
 `Scripts/make-app.sh --configuration debug` builds a debug bundle.

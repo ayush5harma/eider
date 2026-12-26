@@ -1,6 +1,12 @@
 # ipa-install-on-mac
 
-Installs a **decrypted** iOS `.ipa` as a native Mac app: every binary in it is
+**This is the old shell installer, kept for reference.** The
+`ipa-install-on-mac` repository is retired; use [Eider](../README.md) instead,
+and see [Coming from ipa-install-on-mac](../docs/MIGRATING.md). The script and
+its `lib/` are that repository's last state; the tests beside them have since
+changed here.
+
+It installs a **decrypted** iOS `.ipa` as a native Mac app: every binary in it is
 thinned to arm64 and converted to Mac Catalyst, re-signed, sandboxed, and put
 in `/Applications`, with logins that survive a relaunch. For games,
 `--playtools` adds PlayCover's in-app layer -- keyboard and mouse to touch
@@ -38,8 +44,8 @@ finicky apps.
 ## Install
 
 ```
-git clone https://github.com/ayush5harma/ipa-install-on-mac
-cd ipa-install-on-mac
+git clone https://github.com/ayush5harma/eider
+cd eider/legacy
 ./install.sh
 ```
 
@@ -49,7 +55,9 @@ than a copy on purpose: the script resolves its own real location at run time
 to find `lib/` beside it, so a `git pull` in the checkout updates the
 installed command with nothing further to do.
 
-`./install.sh --uninstall` removes the symlink again.
+`./install.sh --uninstall` removes the symlink again. If the symlink still
+points at a checkout of the old repository, running `./install.sh` here replaces
+it.
 
 ## Installing an app
 
@@ -347,8 +355,8 @@ them in a binary plist inside the app's own sandbox container at
 `Library/Application Support/ipa-keychain/items.plist`, mode `0600`. Every
 other item class (keys, certificates, identities) passes straight through to
 the real Security framework, unchanged. It is the same trade-off PlayCover's
-PlayChain makes (see ["Logins are stored in the app's
-container"](#logins-are-stored-in-the-apps-container-in-the-clear)), and
+PlayChain makes (see ["Logins are stored on disk in
+the clear"](#logins-are-stored-on-disk-in-the-clear)), and
 under `--playtools` PlayChain is used instead -- PlayTools interposes the
 same four calls, and two interposers cannot share a process.
 
@@ -470,7 +478,7 @@ Discord presence, user plugins.
 
 ## License
 
-MIT -- see [LICENSE](LICENSE). `--playtools` fetches
+MIT -- see [LICENSE](../LICENSE). `--playtools` fetches
 [PlayTools](https://github.com/PlayCover/PlayTools) (AGPL-3.0) from GitHub at
 a pinned commit and builds it on your Mac; none of it is part of this
 repository.
