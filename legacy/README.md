@@ -2,9 +2,9 @@
 
 **This is the old shell installer, kept for reference.** The
 `ipa-install-on-mac` repository is retired; use [Eider](../README.md) instead,
-and see [Coming from ipa-install-on-mac](../docs/MIGRATING.md). This copy is
-older than that repository's last change: it does not have the CallKit and
-camera shims (Eider itself does, in `Shims/`).
+and see [Coming from ipa-install-on-mac](../docs/MIGRATING.md). The script and
+its `lib/` are that repository's last state; the tests beside them have since
+changed here.
 
 It installs a **decrypted** iOS `.ipa` as a native Mac app: every binary in it is
 thinned to arm64 and converted to Mac Catalyst, re-signed, sandboxed, and put

@@ -123,8 +123,8 @@ have not yet been run on a device. See [docs/IOS.md](docs/IOS.md).
 
 ## Coming from ipa-install-on-mac
 
-The `ipa-install-on-mac` repository is retired and Eider replaces it. An older
-copy of its script is kept in [`legacy/`](legacy/README.md).
+The `ipa-install-on-mac` repository is retired and Eider replaces it. The
+script as it last was is kept in [`legacy/`](legacy/README.md).
 
 | Before | Now |
 | --- | --- |
