@@ -186,8 +186,8 @@ final class AppGroupsFilterTests: XCTestCase {
 
     func testOnlyApplicationGroupsIsReadFromTheOriginalEntitlements() {
         let original: [String: Any] = [
-            "application-identifier": "CK5SXRTBR7.app.ish.iSH", "com.apple.developer.team-identifier": "CK5SXRTBR7",
-            "keychain-access-groups": ["CK5SXRTBR7.*"], AppGroups.entitlementKey: ["group.app.ish.iSH"],
+            "application-identifier": "ABCDE12345.app.ish.iSH", "com.apple.developer.team-identifier": "ABCDE12345",
+            "keychain-access-groups": ["ABCDE12345.*"], AppGroups.entitlementKey: ["group.app.ish.iSH"],
         ]
         XCTAssertEqual(AppGroups.filter(original).groups, ["group.app.ish.iSH"])
     }
