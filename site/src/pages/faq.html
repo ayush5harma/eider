@@ -41,8 +41,8 @@ description: What does not work in Eider, the known issues from the release note
 
 <h2 id="not-verified">Early software and not yet verified</h2>
 <ul>
-  <li>Eider is early 0.1.x software. Each release's notes say what was checked and what was not.</li>
-  <li>Eider for iOS is unreleased. The full on-device flow with the manifest server set inside the app has not been run, and the pairing method has been run from a Mac but not from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
+  <li>Eider is early software. Each release's notes say what was checked and what was not.</li>
+  <li>Eider for iOS ships as an unsigned IPA. The full on-device flow with the manifest server set inside the app has not been run, and the pairing method has been run from a Mac but not from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
   <li>The icon had not been seen on macOS 14 or 15 as of 0.1.4; the Dock badge had been checked as a count, not on a live Dock.</li>
   <li>Eider's own end-to-end checks install only into temporary folders.</li>
 </ul>
@@ -65,7 +65,7 @@ description: What does not work in Eider, the known issues from the release note
 <p>Eider is ad hoc signed, not notarized. Open it once and approve it in System Settings &gt; Privacy &amp; Security.</p>
 
 <h3>Do I need Xcode?</h3>
-<p>No, not to install apps. The install path runs only <code>codesign</code>, <code>unzip</code> and <code>lsregister</code>. You need Xcode only to build Eider for iOS or to build from source (a Swift toolchain).</p>
+<p>No, not to install apps. The install path runs only <code>codesign</code>, <code>unzip</code> and <code>lsregister</code>. You need Xcode only to build Eider for iOS or Eider from source.</p>
 
 <h3>Why do iPad apps look small?</h3>
 <p>Mac Catalyst draws iPad apps at 77%. Eider's Interface Size sets a larger scale (Auto by default for new installs). See <a href="mac.html#interface-size">Interface Size</a>.</p>

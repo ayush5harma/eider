@@ -2,7 +2,7 @@ title: Build from source and licences
 description: How to build and test Eider from source, how the code is organised, and the licences of Eider and its third-party components.
 ---
 <h1>Build from source and licences</h1>
-<p class="lede">Eider is one Swift package. It needs an Apple silicon Mac, macOS 14 or later and a Swift toolchain (Xcode or the Command Line Tools).</p>
+<p class="lede">Eider is one Swift package. It needs an Apple silicon Mac, macOS 14 or later and Xcode. With only the Command Line Tools, <code>swift build --product eider</code> builds the command line tool; the Mac app and the tests need Xcode.</p>
 
 <h2 id="build">Building and testing</h2>
 <pre><code>git clone {{repo}}.git

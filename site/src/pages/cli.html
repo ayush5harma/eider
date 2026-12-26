@@ -129,7 +129,7 @@ eider install https://example.com/App.ipa --remove-extensions</code></pre>
 <h2 id="self-update"><code>eider self-update</code></h2>
 <pre><code>eider self-update [--check] [--json]</code></pre>
 <p>Replace the Eider.app this command is inside with the newest release: the same steps as Help &gt; Check for Updates... &gt; Update and Relaunch in the app, described under <a href="mac.html#self-update">updating Eider</a>. <code>--check</code> only says whether a newer release exists. The old version goes to the Trash. A running Eider keeps running as the old version until you quit and reopen it.</p>
-<p>It refuses, changing nothing, when the command is not inside an app bundle (installed from the tarball: <code>selfupdate.not_in_app</code>), when the release lists no app archive with a checksum (<code>selfupdate.no_archive</code>), and when a check of the download fails (<code>selfupdate.failed</code>). With Homebrew, <code>brew upgrade --cask eider</code> keeps Homebrew's own record in step.</p>
+<p>It refuses, changing nothing, when the command is not inside an app bundle (installed from the tarball: <code>selfupdate.not_in_app</code>), when the release lists no app archive with a checksum (<code>selfupdate.no_archive</code>), and when a check of the download fails (<code>selfupdate.failed</code>). With Homebrew, <code>brew upgrade --cask ayush5harma/eider/eider</code> keeps Homebrew's own record in step.</p>
 
 <h2 id="appstore"><code>eider appstore</code></h2>
 <pre><code>eider appstore search &lt;term&gt; [--limit &lt;n&gt;] [--country &lt;cc&gt;] [--json]
