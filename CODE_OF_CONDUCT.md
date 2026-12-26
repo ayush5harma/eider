@@ -12,4 +12,5 @@ a ban.
 Maintainers may edit or remove comments, close issues and pull requests, and
 ban contributors who break these rules. Report a conduct problem privately
 through the repository's Security tab (private vulnerability reporting), and
-say it is a conduct report.
+say it is a conduct report. If that is not available, open an issue that asks
+for a private way to send it, without the details.
