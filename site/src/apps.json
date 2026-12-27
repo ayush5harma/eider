@@ -16,6 +16,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.2.1",
+          "buildVersion": "3",
+          "date": "2026-12-27",
+          "localizedDescription": "Large downloads from GitHub releases arrive in parallel resumable parts.",
+          "downloadURL": "https://github.com/ayush5harma/eider/releases/download/v0.2.1/Eider-iOS-0.2.1.ipa",
+          "size": 13458792,
+          "sha256": "146ba31c733f76d6db78cce81cc278e8438f7c3393003d609a0bf5ca4af62a1b",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.2.0",
           "buildVersion": "2",
           "date": "2026-12-01",
