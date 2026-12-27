@@ -28,7 +28,7 @@ app import EiderKit alone. Directories marked (Core) below live in
 | `Engine/` | IPA to installed app | `Installer`, `InstallOptions`, `InstallEvent`, `InstallFailure` |
 | `Library/` | registry of installed apps, uninstall | `InstalledApp`, `LibraryStore`, `Uninstaller` |
 | `Catalog/` (Core) | source formats and the source list | `CatalogSource`, `CatalogApp`, `CatalogVersion`, `SourceParser`, `SourceStore` |
-| `Downloads/` (Core) | fetching IPAs | `DownloadManager`, `DownloadEvent` |
+| `Downloads/` (Core) | fetching IPAs; a large file from a host that offers ranges comes in parallel parts, each on its own connection (`RangedTransfer`) | `DownloadManager`, `DownloadEvent` |
 | `Updates/` (Core) | installed version against catalog version, written against `InstalledRecord` (which `InstalledApp` adopts) so the iOS app can bring its own record type | `UpdateChecker`, `UpdateOffer` (EiderKit names `UpdateOffer<InstalledApp>` `AvailableUpdate`), `AppVersion`, `InstallOrigin` |
 | `Browse/` (Core) | the catalog flattened for search | `BrowseIndex`, `BrowseFilter`, `InstallStatus` |
 | `Diagnostics/` | why an installed app did not launch | `LaunchProbe`, `LaunchDiagnosis`, `LaunchClassifier` |

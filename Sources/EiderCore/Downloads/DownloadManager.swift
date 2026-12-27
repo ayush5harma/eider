@@ -10,6 +10,8 @@ public actor DownloadManager {
     private let paths: EiderPaths
     private let maxBytes: Int64
     private let transfer: HTTPTransfer
+    private let configuration: URLSessionConfiguration
+    private let ranged: RangeTuning
     private var inFlight: Set<URL> = []
 
     public init(
@@ -17,8 +19,14 @@ public actor DownloadManager {
         configuration: URLSessionConfiguration = .ephemeral,
         maxBytes: Int64 = DownloadManager.defaultMaxBytes
     ) {
+        self.init(paths: paths, configuration: configuration, maxBytes: maxBytes, ranged: RangeTuning())
+    }
+
+    init(paths: EiderPaths, configuration: URLSessionConfiguration, maxBytes: Int64, ranged: RangeTuning) {
         self.paths = paths
         self.maxBytes = maxBytes
+        self.configuration = configuration
+        self.ranged = ranged
         self.transfer = HTTPTransfer(configuration: configuration)
     }
 
@@ -68,7 +76,10 @@ public actor DownloadManager {
         let part = Self.partFile(for: file, url: url)
         // Before the part was tied to its address, a leftover could be resumed from another one.
         try? FileManager.default.removeItem(at: file.appendingPathExtension("part"))
-        try await PartTransfer(transfer: transfer, maxBytes: maxBytes, emit: emit).run(url: url, part: part)
+        let pieces = RangedTransfer(configuration: configuration, tuning: ranged, emit: emit)
+        try await PartTransfer(
+            transfer: transfer, maxBytes: maxBytes, sha256: version.sha256?.lowercased(), ranged: pieces, emit: emit
+        ).run(url: url, part: part)
         let hash = try Hashing.sha256(ofFileAt: part)
         do {
             try verify(hash, of: version, allowChangedHash: allowChangedHash)

@@ -57,7 +57,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         ) else { return }
 
         if let target = reply.redirectTo {
-            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+            // A real redirect carries the request's headers (Range, If-Range) to the new address.
+            var next = request
+            next.url = target
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
             return
         }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
