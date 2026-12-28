@@ -23,10 +23,11 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 <ul>
   <li><strong>Sources.</strong> Add, remove, refresh, import and export, with the same formats, URL policy and 64 MB cap as the Mac app. See <a href="sources.html">Sources</a>.</li>
   <li><strong>Browse and search.</strong> The same merge rule (same bundle id and same normalised name). App detail shows the Version History.</li>
-  <li><strong>Downloads.</strong> Resumable, with hashes checked as on the Mac.</li>
+  <li><strong>Downloads.</strong> Resumable, with hashes checked as on the Mac. A file of 4 MB or more from a host that offers byte ranges comes in up to 16 parallel parts.</li>
   <li><strong>Library.</strong> IPAs you downloaded or imported (from the Files app, the share sheet or &ldquo;Open in&rdquo;), and the apps Eider signed and installed, each with its origin entry so Updates can follow it.</li>
   <li><strong>Updates.</strong> The origin entry first, then the same bundle id across sources only when that id has a single name. A tab badge, as on the Mac.</li>
-  <li><strong>Certificates</strong>, <strong>signing options</strong> and <strong>install on this device</strong>, below.</li>
+  <li><strong>Wide screens</strong> (0.2.2 and later, as on an iPad). Library, Updates, Sources and Certificates show cards in as many columns as fit; app, source and certificate pages, Settings and the Install sheet use two columns. Cards do not swipe: touch and hold one for its actions.</li>
+  <li><strong>Certificates</strong>, <strong>signing options</strong>, <strong>install on this device</strong> and a <a href="#setup-file">setup file</a>, below.</li>
 </ul>
 
 <h2 id="certificates">Certificates</h2>
@@ -44,11 +45,11 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 <table>
   <thead><tr><th>Option</th><th>Effect</th></tr></thead>
   <tbody>
-    <tr><td>Bundle id</td><td>Replaces the app's bundle identifier. In nested apps and extensions the old identifier is replaced wherever it appears (<code>com.old.widget</code> becomes <code>com.new.widget</code>).</td></tr>
+    <tr><td>Bundle id</td><td>Replaces the app's bundle identifier. A nested app's or extension's identifier that is the old one followed by a dot gets the new prefix (<code>com.old.app.widget</code> becomes <code>com.new.app.widget</code>).</td></tr>
     <tr><td>Display name</td><td>Sets <code>CFBundleDisplayName</code> and <code>CFBundleName</code>.</td></tr>
     <tr><td>Version</td><td>Sets <code>CFBundleVersion</code> and <code>CFBundleShortVersionString</code>.</td></tr>
     <tr><td>Remove Supported Devices</td><td>Removes <code>UISupportedDevices</code>, which limits an app to listed device models.</td></tr>
-    <tr><td>Enable File Sharing</td><td>Sets <code>UIFileSharingEnabled</code> and <code>UISupportsDocumentBrowser</code>, so the app's Documents folder shows in the Files app.</td></tr>
+    <tr><td>Enable File Sharing</td><td>Sets <code>UIFileSharingEnabled</code>, <code>UISupportsDocumentBrowser</code> and <code>LSSupportsOpeningDocumentsInPlace</code>, so the app's Documents folder shows in the Files app.</td></tr>
     <tr><td>Remove URL Schemes</td><td>Removes <code>CFBundleURLTypes</code>, so the app claims no URL schemes.</td></tr>
     <tr><td>Libraries</td><td>Copies <code>.dylib</code> files and <code>.framework</code> folders into <code>Frameworks/</code> and adds a load command for each to the main executable.</td></tr>
     <tr><td>Redirect App Groups</td><td>On by default. A wildcard profile cannot grant app groups, so a re-signed app that declares them would find no group container. When that is the case, Eider injects a small library that points each group at a folder in the app's own container. Nothing is shared with any other app.</td></tr>
@@ -64,10 +65,10 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
 <p>Measured on 2026-11-28 on an iPhone running iOS 27.3: the device's installation daemon, <code>appstored</code>, refuses a manifest URL that points at the iPhone itself, before it connects at all, at loopback (<code>https://127.0.0.1:...</code>) and at the iPhone's own Wi-Fi address alike. The device log:</p>
 <pre><code>appstored: &lt;ERROR&gt; The manifest URL isn't external: https://127.0.0.1:62744/&lt;token&gt;/manifest.plist
 appstored: &lt;ERROR&gt; Could not load download manifest with underlying error: Error Domain=ASDErrorDomain Code=850 "Invalid manifest URL" ... "The manifest URL isn't external"</code></pre>
-<p>It does accept a manifest served by another host whose asset URL points back at the iPhone. So the rule is: <strong>the manifest URL must be external to the device; the asset (IPA) URL in it need not be.</strong> Feather moved to an external manifest host for the same reason. Eider therefore serves only the IPA, from the iPhone's own Wi-Fi or LAN address or, without one, from <code>127.0.0.1</code> (measured 2026-12-29), answered only to the iPhone itself, and takes the manifest from a manifest server you run on another computer.</p>
+<p>It does accept a manifest served by another host whose asset URL points back at the iPhone. So the rule is: <strong>the manifest URL must be external to the device; the asset (IPA) URL in it need not be.</strong> Feather moved to an external manifest host for the same reason. Eider therefore serves only the IPA, from the iPhone's own Wi-Fi or LAN address when one answers, else from <code>127.0.0.1</code> (measured 2026-12-29), answered only to the iPhone itself, and takes the manifest from a manifest server you run on another computer.</p>
 
 <h3 id="manifest-server">Method 1: a manifest server</h3>
-<p>An HTTPS endpoint on another host, set once in Settings under Install on this iPhone as a base URL such as <code>https://&lt;host&gt;/eider/manifest/&lt;secret&gt;.plist</code>. The path carries a secret, so the app keeps the URL in the Keychain (this device only, after first unlock) and shows it masked, with Paste, Save, Edit and Clear. Eider refuses a base that is not https, has a fragment, or names this iPhone, since <code>appstored</code> would refuse it. Its certificate must be trusted by the iPhone: a public one, or a root you installed and trusted.</p>
+<p>An HTTPS endpoint on another host, set once in Settings under Install on this iPhone (or iPad) as a base URL such as <code>https://&lt;host&gt;/eider/manifest/&lt;secret&gt;.plist</code>. The path carries a secret, so the app keeps the URL in the Keychain (this device only, after first unlock) and shows it masked, with Paste, Save, Edit and Clear. Eider refuses a base that is not https, has a fragment, or names this iPhone, since <code>appstored</code> would refuse it. Its certificate must be trusted by the iPhone: a public one, or a root you installed and trusted.</p>
 <p>The app's setup lists three steps in order: 1) add the manifest server, 2) install Eider's certificate (the profile), 3) trust it; then Check Again. Ready means all three are in place.</p>
 
 <h4 id="manifest-endpoint">The self-hostable manifest endpoint</h4>
@@ -100,7 +101,7 @@ ipa url      = https://&lt;wifi ip or 127.0.0.1&gt;:&lt;port&gt;/&lt;32 lowercas
   &lt;/array&gt;
 &lt;/dict&gt;
 &lt;/plist&gt;</code></pre>
-<p>The manifest server needs no copy of the IPA. It may refuse anything but an IPA URL of exactly that shape on a private or loopback address: Eider's own URLs always have it.</p>
+<p>The manifest server needs no copy of the IPA. It may refuse anything but an IPA URL of exactly that shape on a private or loopback address: Eider's own URLs always have it. It must accept <code>127.0.0.1</code>, which is what a phone without Wi-Fi sends; if it refuses, such a phone shows &ldquo;Connect to Wi-Fi&rdquo;.</p>
 <p><strong>Readiness check.</strong> Eider first asks the manifest server with a GET of the base and a made-up but valid-looking query (<code>bundle=dev.eider.reachability-check</code> and an IPA URL of the right shape). A 200 or 400 counts as answering; any other status (a wrong secret gives 404 on most servers) or no connection shows as &ldquo;Manifest Server Not Answering&rdquo;.</p>
 <details>
   <summary>An example server (not part of Eider)</summary>
@@ -159,7 +160,7 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
 <p>The IPA is served from the iPhone over HTTPS, which needs a certificate the device trusts. Feather's fully local mode used a public wildcard certificate whose private key had been published; it was revoked for key compromise and the service closed on 2026-09-04. <strong>Eider does not ship or download anyone's published private key.</strong> Instead, built in <code>EiderInstall</code>:</p>
 <ol>
   <li><strong>Root.</strong> On first use Eider creates a P-256 key in the Keychain (this device only, never exported) and a self-signed root named &ldquo;Eider Local Install (&lt;8 hex chars&gt;)&rdquo;. The root is a CA with path length 0 and a <em>critical name constraint</em> permitting only IP <code>127.0.0.1/32</code>, <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>100.64.0.0/10</code> and DNS <code>localhost</code>. Even a leaked key could not vouch for a public site.</li>
-  <li><strong>Trust, once.</strong> Eider serves the root as an unsigned <code>.mobileconfig</code> profile (display name &ldquo;Eider Local Install&rdquo;) from a plain-HTTP loopback listener, since Safari must fetch it before the root is trusted. You install the profile and turn on full trust in Settings &gt; General &gt; About &gt; Certificate Trust Settings. Setup reports not set up, needs trust, Local Network off, unreachable or ready. Ready means the app's own HTTPS server was reached, at the address an install would use, with the default system trust, the trust <code>appstored</code> uses. That probe also raises iOS's Local Network prompt during setup rather than mid-install.</li>
+  <li><strong>Trust, once.</strong> Eider serves the root as an unsigned <code>.mobileconfig</code> profile (display name &ldquo;Eider Local Install&rdquo;) from a plain-HTTP loopback listener, since Safari must fetch it before the root is trusted. You install the profile and turn on full trust in Settings &gt; General &gt; About &gt; Certificate Trust Settings. Setup shows one of: Add Your Manifest Server, Manifest Server Not Answering, Connect to Wi-Fi, Not Set Up, Install the Certificate Again (a certificate made for loopback only), Needs Trust, Local Network Is Off, Can't Reach Eider's Server, or Ready. Ready means the app's own HTTPS server was reached, at the address an install would use, with the default system trust, the trust <code>appstored</code> uses. That probe also raises iOS's Local Network prompt during setup rather than mid-install.</li>
   <li><strong>Server certificate.</strong> A leaf issued by the root, with common name &ldquo;Eider local server&rdquo;, subject alternative names for <code>127.0.0.1</code>, the current LAN addresses and <code>localhost</code>, valid for 300 days (iOS refuses more than 825 for a user-trusted root), and re-issued when under 30 days remain, the root changed, or one of those addresses is not covered. (A leaf whose subject CN looks like a host or IP fails the name constraints in OpenSSL, so the names go only in the alternative-name extension.)</li>
   <li><strong>Install.</strong> Eider takes the first of its addresses that answers a probe: Wi-Fi, then the hotspot bridge and other Ethernet-like interfaces, then <code>127.0.0.1</code>. VPN tunnels and the mobile data interface are never used: on a VPN's tunnel address the phone's connection to itself never completed (2026-12-29). It serves only <code>/&lt;token&gt;/app.ipa</code> (GET, HEAD, single byte ranges) on a random port with a random 128-bit token per install; anything else is a 404. Every connection whose remote address is not loopback or one of the iPhone's own addresses is cancelled before a byte is read, so nothing else on the Wi-Fi gets an answer. Eider then opens the <code>itms-services</code> link, keeps the app alive with a background task, reports &ldquo;handed to iOS&rdquo; once every byte was served, and stops the server 10 seconds later, or after 15 minutes without that.</li>
 </ol>
@@ -175,10 +176,11 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
       <tr><td><code>App-prefs:</code></td><td>the Settings root, with &ldquo;Profile Downloaded&rdquo; at the top after Safari downloaded a profile</td></tr>
     </tbody>
   </table>
+  <p>From inside the app, iOS 27.3 did not open the trust page: the link landed on the last Settings page viewed. The button is therefore labelled Open Settings, and the step says where to go: General &gt; About &gt; Certificate Trust Settings.</p>
 </details>
 
 <h3 id="pairing">Method 2: Pairing (fully local)</h3>
-<p>The second method needs no manifest server and no certificate profile. Eider talks to the iPhone's own installation service, the one Xcode and Finder use, through a loopback VPN on the phone, and uploads the signed IPA to it directly. It is built in <code>EiderPairing</code> on <code>IDeviceFFI</code>, a small Rust library over the MIT-licensed <a href="https://github.com/jkcoxson/idevice">idevice</a>, which Package.swift fetches as a binary release asset. It is chosen in Settings under Install on this iPhone.</p>
+<p>The second method needs no manifest server and no certificate profile. Eider talks to the iPhone's own installation service, the one Xcode and Finder use, through a loopback VPN on the phone, and uploads the signed IPA to it directly. It is built in <code>EiderPairing</code> on <code>IDeviceFFI</code>, a small Rust library over the MIT-licensed <a href="https://github.com/jkcoxson/idevice">idevice</a>, which Package.swift fetches as a binary release asset. Choose it in Settings under Install Method: &ldquo;Pairing (fully local)&rdquo;.</p>
 <p>How it works, as the project's notes record it:</p>
 <ol>
   <li><strong>LocalDevVPN</strong>, an App Store app, runs a VPN on the iPhone that routes <code>10.7.0.1</code> back to the phone itself, so Eider can open a connection to the phone's own RemotePairing service, the one a Mac uses over Wi-Fi on iOS 17.4 and later.</li>
@@ -187,8 +189,8 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
 </ol>
 <p>What you need:</p>
 <ul>
-  <li><strong>A pairing file in idevice's RP format</strong> for this iPhone, made on a computer the iPhone has paired with and imported into Eider. A lockdown pairing file (idevicepair, Jitterbug, a Mac's lockdown records) is refused by name. A pymobiledevice3 record has the keys but no identifier, so Eider refuses it and says how to convert it with <code>Scripts/rppairing-from-pymobiledevice3.sh</code> in the repository. The pairing file grants full access to the iPhone, so keep it private; the app keeps it in its own container or the Keychain and never logs it.</li>
-  <li><strong>LocalDevVPN</strong> from the App Store, switched on while installing. With it off, the check reports the phone as unreachable and the install says to turn it on.</li>
+  <li><strong>A pairing file in idevice's RP format</strong> for this iPhone, made on a computer the iPhone has paired with and imported into Eider (Import Pairing File, or a copy into Eider's <code>Documents/Pairing</code> folder, from which Eider takes it). A lockdown pairing file (idevicepair, Jitterbug, a Mac's lockdown records) is refused by name. A pymobiledevice3 record has the keys but no identifier, so Eider refuses it and says how to convert it with <code>Scripts/rppairing-from-pymobiledevice3.sh</code> in the repository. The pairing file grants full access to the iPhone, so keep it private; the app keeps it in the Keychain on this device only and never logs it.</li>
+  <li><strong>LocalDevVPN</strong> from the App Store, switched on while installing; Turn On LocalDevVPN in the setup opens it, and it returns to Eider. With it off, the setup shows &ldquo;VPN Off&rdquo; and an install says to turn it on.</li>
   <li>The app must be signed for the device, as for the manifest server method; pairing only replaces the delivery.</li>
 </ul>
 <h4 id="pairing-measured">What was measured</h4>
@@ -205,17 +207,21 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
 <ul>
   <li><strong>You add it.</strong> Eider ships with no sources and does not add this one by itself. A card at the top of Sources offers it (Add Source, or Not Now), and so do Settings &gt; About and the empty Updates tab.</li>
   <li><strong>Then it is an ordinary update.</strong> When the source lists a newer version, Eider appears in Updates with the others. Update signs the new IPA with your certificate, under the bundle id your copy already runs under, and installs it over the running app. Update All does Eider last.</li>
-  <li><strong>Go to the Home Screen.</strong> iOS downloads the update while Eider is open, then waits until you leave the app before installing it. Open Eider again when its icon is ready.</li>
+  <li><strong>Go to the Home Screen.</strong> With a manifest server, iOS downloads the update while Eider is open, then waits until you leave the app before installing it. With pairing, Eider closes while the new version installs. Either way, open Eider again when its icon is ready.</li>
   <li><strong>From 0.2.2 or earlier.</strong> Those versions serve an install only from a Wi-Fi or other private address, so update over Wi-Fi with Local Network on.</li>
   <li><strong>Only its own source counts.</strong> Another source listing the same bundle id never produces an update for Eider itself.</li>
 </ul>
 <p>The update check is covered by unit tests and a simulator run against a stand-in source. Installing Eider over itself was run on one iPhone on 2026-12-29, with a build made from source and imported as an IPA; the Update button's download from the published source has not been run there.</p>
 
+<h2 id="setup-file">Setup file</h2>
+<p>In releases after 0.2.2, a Mac that set the iPhone up can hand Eider one file, <code>EiderSetup.json</code>, by copying it into Eider's Documents folder. It can carry sources, certificates with their passwords, a pairing file, and the origins of apps the Mac installed, so that Updates follows them. Eider looks for it at launch and each time it comes to the front, reads it, deletes it before acting on it, writes <code>EiderSetup.result.json</code> beside it and says what arrived. The format is in <a href="{{repo}}/blob/main/docs/IOS.md#setup-file">docs/IOS.md</a>.</p>
+<p>The file holds private keys and passwords. Whoever can write into Eider's Documents (a paired computer, or a person through the Files app) can add sources, a certificate and a pairing file without being asked.</p>
+
 <h2 id="architecture">How it is built</h2>
 <table>
   <thead><tr><th>Target</th><th>Platforms</th><th>What it holds</th></tr></thead>
   <tbody>
-    <tr><td><code>EiderCore</code></td><td>macOS, iOS</td><td>The platform-neutral half: catalog, downloads, update matching, version compare, paths, image cache, browse index, source list import and export. The Mac code re-exports it.</td></tr>
+    <tr><td><code>EiderCore</code></td><td>macOS, iOS</td><td>The platform-neutral half: catalog, downloads, update matching, version compare, paths, image cache, browse index, source list import and export, the setup file. The Mac code re-exports it.</td></tr>
     <tr><td><code>EiderSign</code></td><td>macOS, iOS</td><td>Signing: vendored zsign (MIT) against OpenSSL, plus certificate import and inspection (p12, mobileprovision, OCSP).</td></tr>
     <tr><td><code>EiderInstall</code></td><td>macOS, iOS</td><td>Unpack and repack IPAs (ZIPFoundation, MIT), the device's own HTTPS server for the IPA, the manifest server URL, and the <code>itms-services</code> hand-off.</td></tr>
     <tr><td><code>EiderPairing</code></td><td>macOS, iOS</td><td>Pairing mode: install through the iPhone's own installation service over RemotePairing and LocalDevVPN, on <code>IDeviceFFI</code> (idevice, MIT, a binary release asset).</td></tr>
