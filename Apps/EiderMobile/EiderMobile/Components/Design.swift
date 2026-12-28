@@ -33,8 +33,9 @@ extension View {
         buttonStyle(.borderedProminent).buttonBorderShape(.capsule).fontWeight(.semibold)
     }
 
-    /// Pages meant for reading (an app page, the add bar) stop at a readable
-    /// width on iPad instead of running edge to edge.
+    /// Stops a narrow layout (an app page, the add bar) at a readable width
+    /// where the window is wider than it needs. A wide pane takes the whole
+    /// width in columns instead (`AdaptivePane`).
     func readableWidth(_ width: CGFloat = Layout.readableWidth) -> some View {
         frame(maxWidth: width).frame(maxWidth: .infinity)
     }
@@ -72,6 +73,18 @@ extension View {
 enum Layout {
     /// About the App Store's product page column on iPad.
     static let readableWidth: CGFloat = 720
+    /// From this width a page is laid out in columns: two of about 320 pt and
+    /// their gaps. An iPad mini in portrait (744) and an 11-inch iPad beside
+    /// its sidebar (1128) are over it; an iPhone and a narrow split are not.
+    static let wideWidth: CGFloat = 660
+    /// A wide page's side margin: where the large title starts.
+    static let pageMargin: CGFloat = 20
+    /// The side margin of each of two forms in a sheet. Set on both sides:
+    /// left to itself a form's inner edge had none on the owner's iPad and
+    /// the two columns' boxes touched (iPadOS 27.3; the simulator kept it).
+    static let formMargin: CGFloat = 12
+    /// The narrowest card of a wide page's grid.
+    static let cardMinimum: CGFloat = 340
     /// The iOS icon's continuous corner, about 22.37 percent of the side.
     static func iconCorner(_ side: CGFloat) -> CGFloat { side * 0.2237 }
 }
@@ -206,16 +219,13 @@ enum ThisDevice {
 }
 
 extension Layout {
-    /// The width a list may take before it is padded: its inset-grouped
-    /// sections keep about 70 pt of their own margin on each side at these
-    /// widths, so this leaves rows about 760 pt wide (measured on the owner's
-    /// iPad), a little wider than reading pages since rows carry an icon and
-    /// an action.
+    /// The width a list may take before it is padded. Only a list that is not
+    /// laid out in columns reaches it: an iPhone on its side.
     static let readableListWidth: CGFloat = 900
 }
 
-/// Centres a list at a readable width on a wide window (an iPad in landscape,
-/// or full screen) by widening the safe area on both sides, so the list keeps
+/// Centres a list at a readable width on a wide window that keeps the list (an
+/// iPhone on its side) by widening the safe area on both sides, so the list keeps
 /// scrolling edge to edge and its rows keep their swipe actions. Measured from
 /// the view's own width, which already excludes the iPad's floating sidebar:
 /// scroll content margins instead counted from under the sidebar and left the
@@ -329,5 +339,124 @@ struct MarkdownNotes: View {
             styled[run.range].link = nil
         }
         return styled
+    }
+}
+
+/// Lays a page out for a wide pane when there is one. Decided by the room the
+/// page actually has, not the device, so an iPhone and a narrow iPad window
+/// keep the list. Height must be regular too: an iPhone on its side is wide
+/// but has no room for columns of cards.
+struct AdaptivePane<Narrow: View, Wide: View>: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ViewBuilder let narrow: () -> Narrow
+    @ViewBuilder let wide: (_ width: CGFloat) -> Wide
+
+    var body: some View {
+        GeometryReader { proxy in
+            if verticalSizeClass != .compact, proxy.size.width >= Layout.wideWidth {
+                wide(proxy.size.width)
+            } else {
+                narrow()
+            }
+        }
+    }
+}
+
+/// A wide page's scrolling body: the pane's whole width, margins aligned with
+/// the large title, on the grouped background the cards stand out from.
+struct WidePage<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                content()
+            }
+            .padding(.horizontal, Layout.pageMargin)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+}
+
+/// A titled group on a wide page, as a list section has a header and footer.
+struct PageSection<Content: View>: View {
+    var title: String?
+    var footer: String?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(title).font(.headline).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            content()
+            if let footer {
+                Text(footer).font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+/// Cards in as many columns as the page fits, never more than there are
+/// items, so one card spans the page instead of a third of it. The width
+/// passed in is the pane's, before the page margins.
+struct CardGrid<Content: View>: View {
+    let width: CGFloat
+    let items: Int
+    var minimum: CGFloat = Layout.cardMinimum
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let count = PaneColumns.count(width: Double(width - 2 * Layout.pageMargin), minimum: Double(minimum),
+                                      spacing: 12, items: items)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count),
+                  alignment: .leading, spacing: 12) {
+            content()
+        }
+    }
+}
+
+extension View {
+    /// The inset-grouped list's box around one item of a wide page, so cards
+    /// and rows read the same. As tall as the tallest card of its row.
+    func card() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(.secondarySystemGroupedBackground), in: shape)
+            .contentShape([.interaction, .contextMenuPreview, .hoverEffect], shape)
+    }
+}
+
+/// Two forms side by side in a wide sheet, so it is not one long column.
+struct TwoForms<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Form(content: leading).contentMargins(.horizontal, Layout.formMargin, for: .scrollContent)
+            Form(content: trailing).contentMargins(.horizontal, Layout.formMargin, for: .scrollContent)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+}
+
+/// A label over its value, one cell of a card's grid of facts.
+struct Fact<Value: View>: View {
+    let title: String
+    @ViewBuilder let value: () -> Value
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            value().font(.subheadline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
