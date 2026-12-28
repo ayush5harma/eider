@@ -20,8 +20,8 @@ packages:
     path: ../..
 settings:
   base:
-    MARKETING_VERSION: 0.2.2
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: 0.2.3
+    CURRENT_PROJECT_VERSION: 20
     SWIFT_VERSION: "5.0"
 targets:
   EiderMobile:

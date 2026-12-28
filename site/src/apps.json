@@ -16,6 +16,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.2.3",
+          "buildVersion": "20",
+          "date": "2026-12-29",
+          "localizedDescription": "Installs and Eider's own update work on mobile data or with a VPN on. To update from 0.2.2 or earlier, be on Wi-Fi with Local Network allowed, then go to the Home Screen after confirming Install.",
+          "downloadURL": "https://github.com/ayush5harma/eider/releases/download/v0.2.3/Eider-iOS-0.2.3.ipa",
+          "size": 13644726,
+          "sha256": "b649b2c60fefc1e418c0eaaca99b699a7b7baeb78e055e4fabe6de136fe9a4c4",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.2.2",
           "buildVersion": "4",
           "date": "2026-12-28",
