@@ -122,6 +122,8 @@ private struct SidebarHeader: View {
         Text("Eider")
             .font(.largeTitle.bold())
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Without it the selected row's highlight began 2 points under the title.
+            .padding(.bottom, 8)
             .accessibilityAddTraits(.isHeader)
     }
 }
