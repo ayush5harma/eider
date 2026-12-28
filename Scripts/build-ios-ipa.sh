@@ -49,6 +49,9 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
 mkdir -p "$WORK/stage/Payload" "$OUT"
 # ditto keeps symlinks and permissions; an IPA is a zip with Payload/ at its root.
 ditto "$APP" "$WORK/stage/Payload/Eider.app"
+# OpenSSL's xcframework ships its binary read-only (0555). Released builds up to 0.2.2 cannot
+# sign an IPA holding such a file, so their update of themselves failed at Sign.
+chmod -R u+w "$WORK/stage/Payload"
 rm -f "$IPA"
 ( cd "$WORK/stage" && /usr/bin/zip -qry "$IPA" Payload )
 
