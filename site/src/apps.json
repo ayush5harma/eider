@@ -16,6 +16,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.2.2",
+          "buildVersion": "4",
+          "date": "2026-12-28",
+          "localizedDescription": "Eider now uses the whole iPad screen, in portrait and landscape.",
+          "downloadURL": "https://github.com/ayush5harma/eider/releases/download/v0.2.2/Eider-iOS-0.2.2.ipa",
+          "size": 13563509,
+          "sha256": "6f58b8694582c1cc28523b24b07d09e634a7ea2a75f41ab8e7484cc5b5c9109f",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.2.1",
           "buildVersion": "3",
           "date": "2026-12-27",

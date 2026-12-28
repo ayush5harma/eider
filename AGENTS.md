@@ -34,6 +34,14 @@ agent must not undo.
   `EIDER_LIVE_DOWNLOAD=1`. Its one-stream half can be cut by the host; the
   ranged half is the one that must pass.
 
+## iPad layout
+
+- A wide pane gets card grids (columns from `PaneColumns`), chosen by width and
+  size class, never by device; a compact one gets the plain, unwrapped list.
+- A card has no swipe: its actions are in its touch-and-hold menu.
+- A detail line never breaks inside a date. Check portrait and both landscapes
+  on a real iPad.
+
 ## Releasing
 
 - `Scripts/release.sh <version>` needs a clean tree and the version already in
