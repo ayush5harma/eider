@@ -133,7 +133,11 @@ final class InstallJob: Identifiable {
             }
         }
         guard handed else { throw InstallJobError.notHandedOver }
-        installDetail = "Handed to iOS: confirm Install in the alert if it is still showing, then watch the Home Screen."
+        // iOS holds an update of the app in front: the whole IPA of Eider's own update sat at
+        // "Pending Install" until Home was pressed (iOS 27.3, 2026-12-29).
+        installDetail = info.bundleID == model.runningBundleID
+            ? "Handed to iOS. Confirm Install in the alert if it is still showing, then go to the Home Screen: iOS updates Eider only after you leave it."
+            : "Handed to iOS: confirm Install in the alert if it is still showing, then watch the Home Screen."
     }
 
     /// No manifest and no iOS alert: the install service takes the IPA, reports its own progress
