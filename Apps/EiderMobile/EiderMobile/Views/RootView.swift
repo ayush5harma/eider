@@ -5,6 +5,7 @@ import SwiftUI
 /// (iOS 18 and later), and Liquid Glass on iOS 26 without any work here.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var model = model
@@ -34,6 +35,18 @@ struct RootView: View {
                 Button(linkAction) { Task { await model.confirmPendingLink() } }
             } message: {
                 Text(linkMessage)
+            }
+            .alert(model.setupResult?.noticeTitle ?? "", isPresented: Binding(
+                get: { model.setupResult != nil },
+                set: { if !$0 { model.setupResult = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.setupResult?.noticeMessage ?? "")
+            }
+            // `initial` covers a launch that is already active.
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { Task { await model.importSetupFile() } }
             }
     }
 

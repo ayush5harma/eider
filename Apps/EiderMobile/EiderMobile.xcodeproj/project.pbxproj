@@ -19,6 +19,7 @@
 		467D35772FEA4394722FCFFB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB38A69BE1C63B32786E2581 /* RootView.swift */; };
 		53C189D2D0C01EC608AC6C4C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C531D1E6EB1C4F51A0453ECC /* Foundation.framework */; };
 		5468F28189D9FCB356582F72 /* MobileModel+Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59B3653BFA5A1D7EDE358BA /* MobileModel+Library.swift */; };
+		59B418FAD1C36952C54BB8C4 /* MobileModel+Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CA38B342BEEDA9AA99B098 /* MobileModel+Setup.swift */; };
 		5EB0BAFA2A37B60C543C4F4E /* InstallServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BCABC0234F0E8168D9D8E93 /* InstallServices.swift */; };
 		6083B2B4C0B629DA4A9BC56A /* SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B36B060F3819A3F16A77C22 /* SourcesView.swift */; };
 		6620AB15160B886C078E2CD6 /* UpdatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF09392701AB70CD110768D9 /* UpdatesView.swift */; };
@@ -100,6 +101,7 @@
 		6F87421A4C2E7AEA6436670B /* SigningOptionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SigningOptionsView.swift; sourceTree = "<group>"; };
 		814D8850F06881F5B957C0E7 /* AppSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSigner.swift; sourceTree = "<group>"; };
 		81592963D292010FB0EFEA91 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		81CA38B342BEEDA9AA99B098 /* MobileModel+Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MobileModel+Setup.swift"; sourceTree = "<group>"; };
 		8B36B060F3819A3F16A77C22 /* SourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesView.swift; sourceTree = "<group>"; };
 		8BCABC0234F0E8168D9D8E93 /* InstallServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallServices.swift; sourceTree = "<group>"; };
 		8EF175F60D9FA9B5174624F1 /* MobileModel+SelfUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MobileModel+SelfUpdate.swift"; sourceTree = "<group>"; };
@@ -297,6 +299,7 @@
 				A59B3653BFA5A1D7EDE358BA /* MobileModel+Library.swift */,
 				B23332C34B2AF065DE94B6B1 /* MobileModel+Pairing.swift */,
 				8EF175F60D9FA9B5174624F1 /* MobileModel+SelfUpdate.swift */,
+				81CA38B342BEEDA9AA99B098 /* MobileModel+Setup.swift */,
 				2CE662FEB36CD2B3CC687054 /* MobileModel+Signing.swift */,
 				540A04207CB3496336210B12 /* MobileModel+Sources.swift */,
 			);
@@ -450,6 +453,7 @@
 				5468F28189D9FCB356582F72 /* MobileModel+Library.swift in Sources */,
 				AC56F66B6EC8447C5F3210B2 /* MobileModel+Pairing.swift in Sources */,
 				A606C19625DC95475ECD8601 /* MobileModel+SelfUpdate.swift in Sources */,
+				59B418FAD1C36952C54BB8C4 /* MobileModel+Setup.swift in Sources */,
 				F16D6CC3C0E8FBB2A6ABABE8 /* MobileModel+Signing.swift in Sources */,
 				DB6D93B258E8C3F1DFA82F19 /* MobileModel+Sources.swift in Sources */,
 				EB92BA71B2B0F1382261371C /* MobileModel.swift in Sources */,

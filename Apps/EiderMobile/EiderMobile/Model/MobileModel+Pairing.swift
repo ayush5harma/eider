@@ -72,7 +72,8 @@ extension MobileModel {
         await UIApplication.shared.open(Self.localDevVPNStore)
     }
 
-    private func storePairingFile(_ data: Data) -> String? {
+    /// Also the setup file's way in (MobileModel+Setup).
+    func storePairingFile(_ data: Data) -> String? {
         do {
             let host = try pairing.validate(pairingFile: data)
             try PairingKeychain.set(data)

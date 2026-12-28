@@ -55,6 +55,9 @@ final class MobileModel {
     var errorMessage: String?
     var pendingLink: DeepLink?
     var installRequest: InstallRequest?
+    /// What the last setup file from a Mac brought, shown once.
+    var setupResult: SetupResult?
+    @ObservationIgnored var isImportingSetup = false
 
     // Sources
     var sources: [CatalogSource] = []
