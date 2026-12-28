@@ -6,7 +6,7 @@ The Mac app's sources, browsing, versions, downloads, library and updates, on iP
 
 - **Sources.** Add, remove, refresh, import and export, with the same formats, URL policy and 64 MB cap as the Mac app (docs/SOURCES.md).
 - **Browse and search.** The same merge rule as the Mac app: same bundle id AND same normalised name. App detail shows the Version History.
-- **Downloads.** Resumable, with hashes checked as on the Mac.
+- **Downloads.** Resumable, with hashes checked as on the Mac. A file of 4 MB or more from a host that offers byte ranges comes in up to 16 parallel parts.
 - **Library.**
   - IPAs the user downloaded or imported, from the Files app, the share sheet or "Open in".
   - The apps Eider signed and installed, each with its origin entry (source URL, bundle id, name) so Updates can follow it.
@@ -18,7 +18,8 @@ The Mac app's sources, browsing, versions, downloads, library and updates, on iP
   - One certificate is the default.
 - **Signing options.** The installer options Feather offers, including library injection and an app-group redirect, remembered between installs. See "Signing options" below.
 - **Install on this device.** See "Installing" below.
-- **Setup file.** A Mac that set the iPhone up can hand Eider its sources, certificate, pairing file and the origins of the apps it installed. See "Setup file" below.
+- **Setup file** (since 0.2.3; not yet run on a real device). A Mac that set the iPhone up can hand Eider its sources, certificate, pairing file and the origins of the apps it installed. See "Setup file" below.
+- **Wide screens** (0.2.2 and later, as on an iPad). Library, Updates, Sources and Certificates show cards in as many columns as fit; app, source and certificate pages, Settings and the Install sheet use two columns. A card does not swipe: its actions are in the touch-and-hold menu. On iOS 18 and later the five sections are in a sidebar on iPad and a tab bar on iPhone.
 
 Out of scope: Mac-only engine features (Catalyst conversion, the Mac shims, Interface Size, diagnostics of launched apps).
 
@@ -33,7 +34,7 @@ The sheet keeps the app's own fields (name, bundle id, version) and the certific
 | Group | Option | What EiderSign does |
 |---|---|---|
 | This app | Name, Bundle ID, Version | `CFBundleDisplayName` + `CFBundleName`; `CFBundleIdentifier`; `CFBundleVersion` + `CFBundleShortVersionString` |
-| General | Install Method | Manifest server or pairing (Settings > Install on this iPhone) |
+| General | Install Method | Manifest server or pairing (Settings; the setup under it is headed Install on this iPhone, or iPad) |
 | | Delete IPA After Install | Removes the IPA from the library once the install succeeded |
 | Appearance | Appearance | `UIUserInterfaceStyle` = Automatic, Light or Dark; App Default leaves it |
 | | Remove Localized Names | Deletes `CFBundleDisplayName` and `CFBundleName` from every `<lang>.lproj/InfoPlist.strings`, so one name (yours, if set) shows in every language |
@@ -98,7 +99,7 @@ The Mac app's install options sheet remembers its last confirmed interface size,
 
 ### Accessibility identifiers
 
-- Install sheet: `install.certificate`, `install.addCertificate`, `install.displayName`, `install.bundleID`, `install.version`, `install.dismiss`, `installButton`, `installProgress`, `installDetail`, `installSigningNote`, `installFailure`, and one row per group `signingSection.general|appearance|compatibility|injection|advanced`.
+- Install sheet: `install.certificate`, `install.addCertificate`, `install.displayName`, `install.bundleID`, `install.version`, `install.dismiss`, `installButton`, `installProgress`, `installDetail`, `installSigningNote`, `install.goHome`, `installFailure`, and one row per group `signingSection.general|appearance|compatibility|injection|advanced`.
 - Group forms: `signing.installMethod`, `signing.deleteIPAAfterInstall`, `signing.appearance`, `signing.removeLocalizedDisplayNames`, `signing.minimumOSVersion`, `signing.enableFileSharing`, `signing.enableProMotion`, `signing.enableGameMode`, `signing.requiresFullScreen`, `signing.removeSupportedDevices`, `signing.addInjection`, `signing.injection.<file>`, `signing.injectionPath`, `signing.injectIntoExtensions`, `signing.removeInjectedLibraries`, `signing.redirectAppGroups`, `signing.removeURLSchemes`, `signing.removeExtensions`, `signing.removeWatchApp`, `signing.removeFilePath`, `signing.addRemoveFile`, `signing.bundleIDReplacement.from|to|add`, `signing.nameReplacement.from|to|add`, `signing.entitlementsFile`, `signing.entitlementsWarning`, `signing.removeEntitlements`, `signing.chooseEntitlements`.
 - Eider's own source: `sources.addEiderSource`, `sources.dismissEiderOffer`, `updates.addEiderSource`, `settings.addEiderSource`, `settings.updateEider`.
 - Settings: `settings.signingDefaults`; Signing Defaults: `signingDefaults.certificate`, `signingDefaults.app.<bundle id>`, `signingDefaults.reset`, `signingDefaults.confirmReset`.
@@ -110,7 +111,7 @@ All in this repository's Package.swift. iOS 17 is the minimum. Liquid Glass is u
 
 | Target | Platforms | What it holds |
 |---|---|---|
-| `EiderCore` | macOS, iOS | Platform-neutral code moved out of EiderKit: Catalog, Downloads, update matching, version compare, paths, image cache, BrowseIndex/BrowseFilter, SourceListIO. EiderKit depends on it and re-exports it, so the Mac code keeps compiling unchanged. |
+| `EiderCore` | macOS, iOS | Platform-neutral code moved out of EiderKit: Catalog, Downloads, update matching, version compare, paths, image cache, BrowseIndex/BrowseFilter, SourceListIO, plus the setup file (`Setup/`) and the self-update constants (`SelfUpdate`). EiderKit depends on it and re-exports it, so the Mac code keeps compiling unchanged. |
 | `EiderSign` | macOS, iOS | Signing: the vendored zsign C++ sources (MIT, zhlynn/zsign) built as a C++ target against OpenSSL (krzyzanowskim/OpenSSL, binary xcframework), behind a small Swift API. Also certificate import and inspection (p12, mobileprovision, OCSP). |
 | `EiderInstall` | macOS, iOS | Unpack and repack IPAs (ZIPFoundation, MIT), the device's own HTTPS server for the IPA, the manifest server URL, and the itms-services hand-off. |
 | `EiderPairing` | macOS, iOS | Pairing mode: install through the iPhone's own installation service over RemotePairing and LocalDevVPN, on `IDeviceFFI` (idevice, MIT, a binary release asset). See "Pairing mode". |
@@ -184,7 +185,7 @@ One trap: OpenSSL treats a leaf whose subject CN looks like a host or IP as a DN
 Eider's method, built in `EiderInstall`:
 
 1. **Root.** On first use `LocalRootAuthority` creates a P-256 key in the Keychain (this device only, never exported) and a self-signed root, subject "Eider Local Install (<8 hex chars>)": CA:TRUE pathlen 0 critical, keyUsage keyCertSign + cRLSign, critical nameConstraints permitting only IP `127.0.0.1/32`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and DNS `localhost`. Even a leaked key could not vouch for a public site. A root without the private ranges (made before 2026-11-28 for loopback only) counts as not set up (`hasOutdatedRoot()` tells the app), and the next profile download replaces it.
-2. **Trust, once.** `LocalInstaller.openProfileInstall()` serves the root as an unsigned `.mobileconfig` (`com.apple.security.root`, display name "Eider Local Install") from a plain-HTTP loopback listener at `http://127.0.0.1:<port>/root.mobileconfig`, since Safari must fetch it before the root is trusted (Safari taking a loopback profile URL is not yet verified on the device). The user installs the profile and turns on full trust in Settings > General > About > Certificate Trust Settings. `status()` reports `.notSetUp`, `.needsTrust`, `.localNetworkOff` (a LAN address was refused for want of Local Network permission and loopback did not answer either), `.unreachable` (no address answered) or `.ready` (the app adds the manifest server's two states in front: none set, or not answering); `.ready` means a URLSession with the default system trust (no delegate) reached the app's own HTTPS server at the address an install would use, with the trust appstored uses. The probe is also what raises iOS's Local Network prompt (`NSLocalNetworkUsageDescription`), during setup rather than mid-install.
+2. **Trust, once.** `LocalInstaller.openProfileInstall()` serves the root as an unsigned `.mobileconfig` (`com.apple.security.root`, display name "Eider Local Install") from a plain-HTTP loopback listener at `http://127.0.0.1:<port>/root.mobileconfig`, since Safari must fetch it before the root is trusted (Safari taking a loopback profile URL is not yet verified on the device). The user installs the profile and turns on full trust in Settings > General > About > Certificate Trust Settings. `status()` reports `.notSetUp`, `.needsTrust`, `.localNetworkOff` (a LAN address was refused for want of Local Network permission and loopback did not answer either), `.unreachable` (no address answered) or `.ready` (the app adds the manifest server's three states in front: none set, not answering, or refusing 127.0.0.1 when there is no other address; and it shows a root made for loopback only as "Install the Certificate Again"); `.ready` means a URLSession with the default system trust (no delegate) reached the app's own HTTPS server at the address an install would use, with the trust appstored uses. The probe is also what raises iOS's Local Network prompt (`NSLocalNetworkUsageDescription`), during setup rather than mid-install.
 3. **Server certificate.** A leaf issued by the root: CN "Eider local server", SAN IP `127.0.0.1`, the current LAN addresses and DNS `localhost`, EKU serverAuth, 300 days (iOS refuses more than 825 for a user-trusted root), re-issued when under 30 days remain, the root changed, or one of those addresses is not in its SAN. It and its key sit in the Keychain and are used as a `SecIdentity` by Network.framework TLS.
 4. **Install.** `LocalInstaller.install(ipa:bundleID:version:title:manifestBase:)`:
    - picks the address by probing `LocalNetwork.installAddresses()` in order and taking the first that answers: en0 (Wi-Fi), then the hotspot bridge (172.20.10.x) and other `en` interfaces (up, IPv4, private range), then `127.0.0.1`. Tunnels (`utun`, `ipsec`) and the carrier's interface are never candidates, private address or not: loopback reaches the phone without them. A probe gets 3 s. A trusted answer wins over an untrusted one. Local Network permission is blamed only when a LAN address failed with "not connected to the internet" (how URLSession reports a denial; a denial has not been measured on this phone) and nothing else answered;
@@ -210,6 +211,8 @@ It opens Settings through the Settings URL scheme (Eider is sideloaded; `openSet
 
 So the trust step tries `prefs:root=General&path=About/CERT_TRUST_SETTINGS`, then `settings-navigation://com.apple.Settings.General/About/CERT_TRUST_SETTINGS`, then `App-prefs:`; the profile step tries `App-prefs:`, then `prefs:root=General&path=ManagedConfigurationList` (not measured). The written path stays beside each button in case a later iOS moves a page.
 
+From the app, iOS 27.3 did not open the trust page: the link landed on the last Settings page viewed (VPN & Device Management on an iPad). So that button reads "Open Settings", and step 3 says where to go: General > About > Certificate Trust Settings.
+
 ## Pairing mode
 
 A second, fully local way to install, asked for on 2026-11-28 ("like Feather's idevice mode"): no manifest server, no certificate profile. Eider talks to the iPhone's own installation service, the one Xcode and Finder use, through a loopback VPN on the phone.
@@ -229,13 +232,13 @@ The parts live in two places:
 
 ### What the user needs
 
-- **An RP pairing file** for this iPhone, made on a computer the iPhone has paired with, and imported into Eider. The format is idevice's: a property list with `public_key` and `private_key` (32-byte Ed25519 keys), `identifier`, and optionally `alt_irk`. Eider checks the keys belong together.
+- **An RP pairing file** for this iPhone, made on a computer the iPhone has paired with, and imported into Eider ("Import Pairing File" in the setup, or a copy into Eider's `Documents/Pairing` folder, for example with `devicectl`; Eider moves it into the Keychain and deletes the copy). The format is idevice's: a property list with `public_key` and `private_key` (32-byte Ed25519 keys), `identifier`, and optionally `alt_irk`. Eider checks the keys belong together.
   - A **lockdown** pairing file (idevicepair, Jitterbug, a Mac's lockdown records: `HostID`, certificates) is refused by name; Feather #733/#739 and StikDebug #446/#471 trace their pairing errors to exactly that mix-up.
   - A **pymobiledevice3** record (`~/.pymobiledevice3/remote_<udid>.plist`) has the keys but no identifier: pymobiledevice3 derives it from the pairing computer's hostname (uppercase UUIDv3 in the DNS namespace). The phone cannot know that hostname, so Eider refuses the record and says how to convert it: `Scripts/rppairing-from-pymobiledevice3.sh <record> <out> [hostname]` on that computer.
-- **LocalDevVPN** from the App Store (id 6755608044), switched on while installing. With it off, `check()` reports "unreachable" and the install error says to turn it on.
+- **LocalDevVPN** from the App Store (id 6755608044), switched on while installing. The setup's "Turn On LocalDevVPN" button opens it, and it switches the VPN on and returns to Eider. With it off, `check()` reports "unreachable" (the setup shows "VPN Off") and the install error says to turn it on.
 - The app must be signed for the device (as for the manifest-server mode); pairing mode only replaces the delivery.
 
-Pairing material grants full access to the device: the app keeps the file in its own container (or the Keychain), never logs it, and the library's messages never contain key bytes. On the Mac the test copy lives in `~/.cache/eider-dev/pairing/` (700, files 600), never in the repository.
+Pairing material grants full access to the device: the app keeps the file in the Keychain (this device only), never logs it, and the library's messages never contain key bytes. On the Mac the test copy lives in `~/.cache/eider-dev/pairing/` (700, files 600), never in the repository.
 
 ### Measured
 
@@ -305,7 +308,7 @@ For Updates to follow an origin, `version` is the installed `CFBundleShortVersio
 - Nothing from it is logged, and the result holds no secret.
 - Whoever can write into Eider's Documents (a paired computer, or the person through the Files app) can add sources, a certificate and a pairing file without being asked. Eider takes it as the owner's own doing. An `eider://` link does not reach this path, and a file opened into Eider from another app lands in `Documents/Inbox`, which is not looked at.
 
-The Mac should copy the file while Eider is not running, or under another name followed by a rename, so that Eider cannot take a half-written one; then launch Eider. The parts are tested on the Mac (`swift test --filter SetupImportTests`).
+The Mac should copy the file while Eider is not running, or under another name followed by a rename, so that Eider cannot take a half-written one; then launch Eider. The setup file is in releases since 0.2.3. It has run only in the automated tests (`swift test --filter SetupImportTests`), not on a real iPhone or iPad.
 
 ## Updating Eider itself
 
@@ -314,7 +317,7 @@ Eider for iOS updates through its own source, the way Feather offers its own rep
 - **The source.** `https://ayush5harma.github.io/eider/apps.json`, an AltStore source that lists only Eider for iOS (bundle id `io.github.ayush5harma.EideriOS`, name "Eider"). Each version's download is an unsigned IPA on the project's GitHub releases, `Eider-iOS-<version>.ipa`. The address, id and name are constants in `SelfUpdate` (EiderCore).
 - **Never added silently.** Eider ships with no sources, so three places offer it and the person taps: the "Get Eider Updates" card at the top of Sources (Add Source, or Not Now, which is remembered in UserDefaults so the card does not return), the row under Version in Settings > About ("Add Eider's Source", then "Up to Date" or "Update to <version>"), and the Updates empty state.
 - **How the check works.** The running app is one more installed app for the update check only: an in-memory record with the running bundle id, `Bundle.main`'s version and build, and an origin naming Eider's source and entry. It is not stored in the library and not shown in Library, and a library record under the running id gives way to it. The origin is what lets the entry match when the person signed Eider under a bundle id of their own. UpdateChecker falls back to any source listing the same bundle id when the origin's source is absent; for Eider itself that offer is dropped unless it comes from Eider's own source, so another source cannot replace the app. With the source not added there is no offer.
-- **Installing.** Updates shows "Eider  <current> to <new>" with a caption that Eider closes while the new version installs. Update, and Update All, sign the unsigned IPA with the person's own certificate under the running bundle id (the Install sheet is opened with `replacing:` set, as for any update). Update All runs Eider's own update last. iOS installs it only after the person leaves the app (below), and the Install sheet says so. `didInstall` does not record an install under the running id.
+- **Installing.** Updates shows "Eider" with `<current> → <new>` and a caption: with a manifest server, to go to the Home Screen after the download; with pairing, that Eider closes while the new version installs. Update, and Update All, sign the unsigned IPA with the person's own certificate under the running bundle id (the Install sheet is opened with `replacing:` set, as for any update). Update All runs Eider's own update last. With a manifest server iOS installs it only after the person leaves the app (below), and the Install sheet says so. `didInstall` does not record an install under the running id.
 - **Debug builds.** `EIDER_SELF_SOURCE` stands a loopback fixture in for the official address, since that address does not exist until the source is published. Release builds ignore it. See the ScreenshotDriver header.
 - **What iOS does, measured on 2026-12-29** (Eider over itself, on mobile data through loopback, a build made from source and imported as an IPA; the download from the published source has not been run on a device). Eider is the server of the IPA that replaces it:
   - iOS asks to terminate the app when it installs the placeholder, before the download; the running Eider was not killed and served the whole IPA.

@@ -1,8 +1,8 @@
 title: Limitations, known issues and FAQ
-description: What does not work in Eider, the known issues from the release notes, what is not yet verified, and answers to common questions.
+description: What does not work in Eider, its known issues, what is not yet verified, and answers to common questions.
 ---
 <h1>Limitations, known issues and FAQ</h1>
-<p class="lede">Eider is early software. This page collects what does not work, what the release notes list as known issues, and answers to the questions people ask first.</p>
+<p class="lede">Eider is early software. This page collects what does not work, the known issues, and answers to the questions people ask first.</p>
 
 <h2 id="limitations">What does not work</h2>
 <ul>
@@ -17,32 +17,30 @@ description: What does not work in Eider, the known issues from the release note
 </ul>
 
 <h2 id="known-issues">Known issues</h2>
-<p>From the release notes, with the version that recorded each:</p>
 <ul>
-  <li>(0.1.10, 0.1.11) App-specific issues found in a compatibility sweep of open-source apps, still open: Delta crashes at launch in its own code; iTorrent quits itself on its first launch and runs on the second; PPSSPP hits the sandbox's shared-memory rule.</li>
-  <li>(0.1.11) A source added from a local file or a local network address cannot be imported back from an export. Add it by hand.</li>
-  <li>(0.1.2 to 0.1.11) Uninstall with &ldquo;Also remove its data&rdquo; cannot move another app's data container to the Trash from inside the app without Full Disk Access.</li>
-  <li>(0.1.9) Mac idiom was only checked on YouTube's first screens. It changes control styles and can break iPad layouts, so it is not the default.</li>
-  <li>(0.1.8) Apps installed with an earlier version need reinstalling to get a newer shim.</li>
-  <li>(0.1.10) An app that stays up with an empty window needs a per-app workaround; <code>eider doctor</code> reports it as <code>launch.window_not_attached</code> so it can be reported.</li>
-  <li>(0.1.7) The Library held one app per bundle id, so installing one YouTube-variant over another replaces it.</li>
-  <li>(0.1.7 and earlier) Update and Update All had not been run against a real app with a newer version.</li>
+  <li>App-specific issues found in a compatibility sweep of open-source apps, with no workaround in Eider: Delta crashes at launch in its own code; iTorrent quits itself on its first launch and runs on the second; PPSSPP hits the sandbox's shared-memory rule.</li>
+  <li>Importing an exported source list skips sources added from a local file or a loopback address. Add those by hand.</li>
+  <li>Uninstall with &ldquo;Also remove its data&rdquo; asks macOS to move the app's data container to the Trash. macOS may refuse without Full Disk Access; the app is then removed, the data stays, and Eider says so.</li>
+  <li>Mac idiom was only checked on YouTube's first screens. It changes control styles and can break iPad layouts, so it is not the default.</li>
+  <li>Shims are copied into an app when it is installed. An installed app keeps those until you reinstall or update it, also after you update Eider.</li>
+  <li>An app that stays up with an empty window needs a per-app workaround (Eider has one for YouTube); <code>eider doctor</code> reports it as <code>launch.window_not_attached</code> so it can be reported.</li>
+  <li>The Library holds one app per bundle id, so installing one YouTube variant over another takes its place there. <code>--bundle-id</code> installs one under its own id instead.</li>
+  <li>Update and Update All have no recorded run against a newly published version from a source. <code>eider update --all</code> was run on a real app after its Library record was set back to an older version.</li>
 </ul>
-<p>Later notes do not say the last two were resolved, so treat them as unverified.</p>
 
 <h2 id="compatibility">What has been tried</h2>
 <ul>
   <li>iSH was installed from a 17,430-app source, opened from the Library and seen to stay running (0.1.1).</li>
   <li>YouTube 21.47.6: installed, the blank window fixed with a per-app quirk row, and its controls measured at full size at Auto interface size (0.1.8, 0.1.9).</li>
   <li>A sweep of ten open-source apps from their own releases, launched from Finder, killed with <code>kill -9</code> and relaunched (0.1.10). Opened with content: Feather, Jitterbug, LiveContainer, Mirarr, SideStore, StikDebug, UTM SE.</li>
-  <li>The CallKit and camera shims link and verify; the 0.1.1 notes say no call had been placed yet.</li>
+  <li>The CallKit and camera shims link and verify; as of 0.1.1 no call had been placed.</li>
 </ul>
 <p>Compatibility is per app. If one does not work, run <code>eider doctor &lt;bundle-id&gt;</code> and <a href="{{repo}}/issues/new/choose">file an app compatibility report</a>.</p>
 
 <h2 id="not-verified">Early software and not yet verified</h2>
 <ul>
   <li>Eider is early software. Each release's notes say what was checked and what was not.</li>
-  <li>Eider for iOS ships as an unsigned IPA. The full on-device flow with the manifest server set inside the app has not been run, and the pairing method has been run from a Mac but not from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
+  <li>Eider for iOS ships as an unsigned IPA. The manifest server method has been run on one iPhone; the pairing method has been run from a Mac but not from the app on the iPhone through LocalDevVPN. See <a href="ios.html#status">its status</a>.</li>
   <li>The icon had not been seen on macOS 14 or 15 as of 0.1.4; the Dock badge had been checked as a count, not on a live Dock.</li>
   <li>Eider's own end-to-end checks install only into temporary folders.</li>
 </ul>

@@ -1,8 +1,10 @@
 # Architecture
 
 Eider adds sources (repository JSON), downloads IPAs from them, and installs
-each one as an ordinary Mac app on Apple silicon. One Swift package, three
-products.
+each one as an ordinary Mac app on Apple silicon. One Swift package holds the
+Mac app, the `eider` CLI, and the libraries the iOS app (`Apps/EiderMobile`)
+is built on: EiderCore, EiderSign, EiderInstall and EiderPairing (docs/IOS.md).
+The Mac side:
 
 ```
 Eider.app (Sources/EiderApp)      eider CLI (Sources/eider)
@@ -27,6 +29,9 @@ app import EiderKit alone. Directories marked (Core) below live in
 | `MachO/` | Mach-O reading and editing in pure Swift | thin to arm64, platform rewrite, add load command, change install name, encryption check |
 | `Engine/` | IPA to installed app | `Installer`, `InstallOptions`, `InstallEvent`, `InstallFailure` |
 | `Library/` | registry of installed apps, uninstall | `InstalledApp`, `LibraryStore`, `Uninstaller` |
+| `Operations/` | the flows the CLI and the Mac app share: catalog lookup, download, install, update, uninstall, interface size | `AppOperations`, `OperationEvent`, `OperationFailure` |
+| `AppModel/` | the Mac app's state: sidebar sections, activity, settings, Eider's own update | `AppModel`, `ActivityModel`, `AppSettings`, `ReleaseCheck`, `AppUpdater` |
+| `AppStore/` | App Store search, and the Telegram bot fetch through `tdl` (docs/APPSTORE.md) | `AppStoreModel`, `StoreSearch`, `TelegramTool`, `DecryptBot` |
 | `Catalog/` (Core) | source formats and the source list | `CatalogSource`, `CatalogApp`, `CatalogVersion`, `SourceParser`, `SourceStore` |
 | `Downloads/` (Core) | fetching IPAs; a large file from a host that offers ranges comes in parallel parts, each on its own connection (`RangedTransfer`) | `DownloadManager`, `DownloadEvent` |
 | `Updates/` (Core) | installed version against catalog version, written against `InstalledRecord` (which `InstalledApp` adopts) so the iOS app can bring its own record type | `UpdateChecker`, `UpdateOffer` (EiderKit names `UpdateOffer<InstalledApp>` `AvailableUpdate`), `AppVersion`, `InstallOrigin` |
@@ -40,7 +45,8 @@ app import EiderKit alone. Directories marked (Core) below live in
   `~/Library/Application Support` directly. Tests and scripts set `EIDER_HOME`.
 - The install path runs on a Mac with no Xcode and no Command Line Tools.
   Allowed external programs: `/usr/bin/codesign`, `/usr/bin/unzip`,
-  `/usr/bin/ditto`, `/usr/bin/open`, `/usr/bin/log`, and `lsregister`.
+  `/usr/bin/ditto`, `/usr/bin/open`, `/usr/bin/log`, and `lsregister`; for the
+  App Store section, `/usr/bin/tar` (unpacks the `tdl` download) and `tdl`.
   Never `lipo`, `vtool`, `otool`, `install_name_tool`, `clang`, `xcrun` or
   `python3`: on a stock Mac those are stubs that ask to install the tools.
 - Shims are compiled once by `Scripts/build-shims.sh` (developer machine or

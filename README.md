@@ -112,14 +112,16 @@ See the [known issues](https://ayush5harma.github.io/eider/faq.html) and the
 ## Eider for iOS
 
 The companion app in `Apps/EiderMobile` brings sources, downloads and updates
-to iOS 17 or later. It signs apps with your own certificate and provisioning
-profile and installs them on the same device, through a manifest server you run
-on another computer or through a pairing mode. It reads the same source formats
-as the Mac app, and you can move your list between them with export and import.
+to iPhone and iPad on iOS 17 or later. It signs apps with your own certificate
+and provisioning profile and installs them on the same device, through a
+manifest server you run on another computer or through a pairing mode. It reads
+the same source formats as the Mac app, and you can move your list between them
+with export and import.
 
 The release carries an **unsigned** `Eider-iOS-<version>.ipa`: sign it with
-your own certificate, or build it with Xcode. Parts of both install methods
-have not yet been run on a device. See [docs/IOS.md](docs/IOS.md).
+your own certificate, or build it with Xcode. The manifest server method has
+run on one iPhone; pairing has been run from a Mac against that iPhone, not yet
+from the app on it. See [docs/IOS.md](docs/IOS.md).
 
 ## Coming from ipa-install-on-mac
 

@@ -13,7 +13,7 @@ description: How Eider reads AltStore and PlayCover style sources, merges entrie
 <p>An object with an <code>apps</code> array. Fields Eider reads:</p>
 <ul>
   <li><strong>Source:</strong> <code>name</code>, <code>identifier</code>, <code>subtitle</code>, <code>description</code>, <code>iconURL</code>, <code>headerURL</code>, <code>website</code>, <code>tintColor</code>, <code>news</code>.</li>
-  <li><strong>App:</strong> <code>name</code> and <code>bundleIdentifier</code> (both required), <code>developerName</code>, <code>subtitle</code>, <code>localizedDescription</code>, <code>iconURL</code>, <code>tintColor</code>, <code>category</code>, <code>screenshots</code>, <code>versions</code>.</li>
+  <li><strong>App:</strong> <code>bundleIdentifier</code> (required), <code>name</code> (made up by Eider when empty), <code>developerName</code>, <code>subtitle</code>, <code>localizedDescription</code>, <code>iconURL</code>, <code>tintColor</code>, <code>category</code>, <code>screenshots</code>, <code>versions</code>.</li>
   <li><strong>Version</strong> (each entry of <code>versions</code>): <code>version</code> and <code>downloadURL</code> (both required), <code>buildVersion</code>, <code>date</code>, <code>localizedDescription</code>, <code>size</code>, <code>minOSVersion</code>, <code>maxOSVersion</code>, and the optional <code>sha256</code>.</li>
 </ul>
 <p>Older sources put <code>version</code>, <code>versionDate</code>, <code>versionDescription</code>, <code>downloadURL</code> and <code>size</code> directly on the app. Eider reads that flat form when an app has no usable <code>versions</code>.</p>
@@ -50,7 +50,7 @@ description: How Eider reads AltStore and PlayCover style sources, merges entrie
     "checksum": "0000000000000000000000000000000000000000000000000000000000000000"
   }
 ]</code></pre>
-<p><code>bundleID</code>, <code>name</code>, <code>version</code> and <code>link</code> are required. <code>itunesLookup</code> is accepted and never fetched. <code>checksum</code> is optional.</p>
+<p><code>bundleID</code>, <code>version</code> and <code>link</code> are required. An entry with an empty <code>name</code>, in either format, is listed under a name Eider makes from the download's file name or the bundle id, and is marked as such. <code>itunesLookup</code> is accepted and never fetched. <code>checksum</code> is optional.</p>
 
 <h2 id="manage">Adding, refreshing and removing</h2>
 <ul>
@@ -95,6 +95,7 @@ description: How Eider reads AltStore and PlayCover style sources, merges entrie
 <h2 id="downloads">Downloads</h2>
 <ul>
   <li>Files go to Eider's own Downloads folder through a <code>.part</code> file, over https, under an 8 GB cap that counts bytes actually written.</li>
+  <li>A file of 4 MB or more from a host that serves byte ranges (and sends an <code>ETag</code> or <code>Last-Modified</code>) comes in up to 16 parallel parts, each resumed where it stopped. This helps with hosts that limit each connection.</li>
   <li>The download is checked against the SHA-256 the source published and against the first hash that address ever served, so a file that changes silently at the same address is caught.</li>
   <li>A download resumes only against the same address and version. Cancelling keeps the <code>.part</code> file.</li>
   <li>In the app, the Activity page shows downloads and installs, one progress ring each. Update All runs one app at a time through Activity.</li>
