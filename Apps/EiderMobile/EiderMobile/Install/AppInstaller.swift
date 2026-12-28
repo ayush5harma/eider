@@ -30,9 +30,6 @@ struct AppInstaller: DeviceInstaller {
         guard let manifestServer else { return .needsManifestServer }
         async let reachability = ManifestServer.probe(manifestServer)
         let local = await localReadiness()
-        // Without Wi-Fi the manifest server on the network cannot answer either, and Wi-Fi is
-        // the one thing to fix.
-        if local == .needsWiFi { return .needsWiFi }
         guard await reachability == .reachable else { return .manifestServerUnreachable }
         return local
     }
@@ -41,8 +38,8 @@ struct AppInstaller: DeviceInstaller {
         switch await installer.authority.status() {
         case .notSetUp:
             (try? await installer.authority.hasOutdatedRoot()) == true ? .certificateOutdated : .notSetUp
-        case .needsWiFi: .needsWiFi
         case .needsTrust: .needsTrust
+        case .localNetworkOff: .localNetworkOff
         case .unreachable: .unreachable
         case .ready: .ready
         }
@@ -85,11 +82,6 @@ struct AppInstaller: DeviceInstaller {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
-}
-
-extension InstallReadiness {
-    /// What to tell the person when there is no Wi-Fi, in EiderInstall's own words.
-    static let wifiMessage = LocalNetwork.noAddressMessage
 }
 
 /// The manifest server's address, checked and shown by EiderInstall's rules

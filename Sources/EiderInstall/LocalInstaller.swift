@@ -61,7 +61,7 @@ private final class BackgroundTask {
 
 /// Installs a signed IPA on the device the app runs on, through an itms-services link whose
 /// manifest comes from the manifest server on another host and whose IPA comes from the app's
-/// own HTTPS server at its LAN address. See docs/IOS.md, "Installing on the device itself".
+/// own HTTPS server at its LAN address or loopback. See docs/IOS.md, "Installing on the device itself".
 public final class LocalInstaller: @unchecked Sendable {
     public enum Error: Swift.Error, Equatable, CustomStringConvertible {
         /// The system would not open the link.
@@ -69,12 +69,17 @@ public final class LocalInstaller: @unchecked Sendable {
         /// The server stopped (timeout) before iOS had fetched the whole IPA.
         case timedOut
         case server(String)
-        /// No Wi-Fi or other private-network address to serve from; appstored refuses loopback.
-        case needsWiFi
+        /// iOS refused the LAN address for want of Local Network permission, and loopback did
+        /// not answer either.
+        case localNetworkOff
+        /// The app could not connect to its own server at any address.
+        case unreachable
 
         public var description: String {
             switch self {
-            case .needsWiFi: return LocalNetwork.noAddressMessage
+            case .localNetworkOff: return "Turn on Local Network for Eider in Settings > Privacy & Security, then install again."
+            case .unreachable:
+                return "Eider could not reach its own install server on this device. Connect to Wi-Fi and try again, or set the install method to Pairing."
             case .couldNotOpen(let url): return "The system did not open \(url.absoluteString)."
             case .timedOut: return "iOS did not fetch the app before the install server timed out."
             case .server(let message): return "The install server failed: \(message)"
@@ -90,7 +95,7 @@ public final class LocalInstaller: @unchecked Sendable {
     private let background: BackgroundActivity
     private let timeout: TimeInterval
     private let grace: TimeInterval
-    private let installAddress: @Sendable () -> DeviceAddress?
+    private let installAddresses: @Sendable () -> [DeviceAddress]
 
     /// - Parameters:
     ///   - opener: defaults to `UIApplication.shared.open` on iOS; elsewhere to one that fails.
@@ -98,12 +103,12 @@ public final class LocalInstaller: @unchecked Sendable {
     ///   - timeout: how long a server waits for iOS before it stops.
     ///   - grace: how long the server stays up after the IPA was fully served, in case iOS
     ///     comes back for another range.
-    ///   - installAddress: the address to serve from, read at each install.
+    ///   - installAddresses: where an install may be served from, best first, read at each install.
     public init(authority: LocalRootAuthority, opener: Opener? = nil, background: BackgroundActivity? = nil,
                 timeout: TimeInterval = 15 * 60, grace: TimeInterval = 10,
-                installAddress: @escaping @Sendable () -> DeviceAddress? = { LocalNetwork.installAddress() }) {
+                installAddresses: @escaping @Sendable () -> [DeviceAddress] = { LocalNetwork.installAddresses() }) {
         self.authority = authority
-        self.installAddress = installAddress
+        self.installAddresses = installAddresses
         #if canImport(UIKit)
         self.opener = opener ?? { await LocalInstaller.openWithSystem($0) }
         self.background = background ?? .system
@@ -123,18 +128,25 @@ public final class LocalInstaller: @unchecked Sendable {
     #endif
 
     /// Serves `ipa`, opens an itms-services link to the manifest server's manifest for it,
-    /// and reports progress until iOS has the whole IPA. Throws `.needsWiFi` without a
-    /// private-network address, or if the server cannot start or the link cannot be opened.
+    /// and reports progress until iOS has the whole IPA. The IPA is served from the first of
+    /// the candidate addresses the app can reach. Throws if it can reach none (`.unreachable`,
+    /// `.localNetworkOff`), if the server cannot start or if the link cannot be opened.
     /// Cancelling the stream's consumer stops the server.
     ///
     /// - Parameter manifestBase: the manifest server's endpoint (`ManifestServer`). appstored
     ///   refuses a manifest the iPhone serves itself, loopback or Wi-Fi address ("The manifest
     ///   URL isn't external", iOS 27.3, 2026-11-28), but takes the IPA from the iPhone's Wi-Fi
-    ///   address when a manifest from another host names it.
+    ///   address or loopback when a manifest from another host names it.
     public func install(ipa: URL, bundleID: String, version: String, title: String, manifestBase: URL)
         async throws -> AsyncThrowingStream<InstallProgress, Swift.Error> {
-        guard let address = installAddress() else { throw Error.needsWiFi }
-        let identity = try await authority.serverIdentity(for: [address])
+        let serving = try await authority.serving(among: installAddresses())
+        let address: DeviceAddress
+        switch serving.choice {
+        case .serve(let chosen, _): address = chosen
+        case .localNetworkDenied: throw Error.localNetworkOff
+        case .noAnswer: throw Error.unreachable
+        }
+        let identity = serving.identity
         let server = try LocalInstallServer(identity: identity.identity, address: address, manifestBase: manifestBase,
                                             ipa: ipa, bundleID: bundleID, version: version, title: title,
                                             timeout: timeout)

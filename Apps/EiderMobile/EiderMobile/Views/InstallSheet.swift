@@ -227,12 +227,6 @@ struct InstallSheet: View {
         Task {
             // Not trusted yet: the one-time setup, not a failure at the last step.
             await model.checkInstallSetup()
-            // No Wi-Fi is not something the setup can fix: say so here. Pairing goes through the
-            // loopback VPN and needs no Wi-Fi.
-            if model.installMethod == .manifestServer, model.installReadiness == .needsWiFi {
-                validationMessage = InstallReadiness.wifiMessage
-                return
-            }
             guard model.isInstallSetupReady else {
                 settingUp = true
                 return

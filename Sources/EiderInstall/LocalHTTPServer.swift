@@ -42,6 +42,11 @@ final class LocalHTTPServer: @unchecked Sendable {
         /// One of this device's own IPv4 addresses.
         case address(DeviceAddress)
 
+        /// Loopback binds the loopback interface too, so nothing off the device can connect.
+        static func serving(_ address: DeviceAddress) -> Binding {
+            address.isLoopback ? .loopback : .address(address)
+        }
+
         var host: String {
             switch self {
             case .loopback: return "127.0.0.1"

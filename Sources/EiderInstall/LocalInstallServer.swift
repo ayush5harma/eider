@@ -1,13 +1,14 @@
 import Foundation
 import Security
 
-/// Serves one IPA over HTTPS at one of this device's own LAN addresses, answering only
-/// connections from the device itself, and names it in a manifest URL on the manifest server.
+/// Serves one IPA over HTTPS at one of this device's own addresses (a LAN address or
+/// loopback), answering only connections from the device itself, and names it in a manifest URL
+/// on the manifest server.
 ///
 /// The manifest is not served here: appstored refuses a manifest the iPhone serves itself,
 /// from 127.0.0.1 and from its own Wi-Fi address alike ("The manifest URL isn't external",
-/// iOS 27.3, measured 2026-11-28; see `ManifestServer`), but it fetches the IPA from the
-/// iPhone's Wi-Fi address once a manifest from another host points there. The one path,
+/// iOS 27.3, measured 2026-11-28; see `ManifestServer`), but it fetches the IPA from either
+/// once a manifest from another host points there (`LocalNetwork`). The one path,
 /// `/<token>/app.ipa`, carries a random 128-bit token, so another app on the device that finds
 /// the port still cannot fetch the IPA. Everything else is a 404. The server stops itself
 /// after `timeout`.
@@ -51,7 +52,7 @@ public final class LocalInstallServer: @unchecked Sendable {
     /// - Parameters:
     ///   - identity: a leaf whose subjectAltName holds `address`
     ///     (`LocalRootAuthority.serverIdentity(for:)`).
-    ///   - address: this device's LAN address (`LocalNetwork.installAddress()`).
+    ///   - address: one of this device's addresses (`LocalNetwork.installAddresses()`).
     ///   - manifestBase: the manifest server's endpoint, on another host.
     public convenience init(identity: SecIdentity, address: DeviceAddress, manifestBase: URL, ipa: URL,
                             bundleID: String, version: String, title: String,
@@ -113,7 +114,7 @@ public final class LocalInstallServer: @unchecked Sendable {
     /// Starts listening and returns the manifest server's URL for this install.
     @discardableResult
     public func start() async throws -> URL {
-        let server = LocalHTTPServer(identity: identity, binding: .address(address), ownAddresses: ownAddresses) {
+        let server = LocalHTTPServer(identity: identity, binding: .serving(address), ownAddresses: ownAddresses) {
             [weak self] request in self?.route(request)
         }
         server.onBodySent = { [weak self] path, range in self?.bodySent(path: path, range: range) }

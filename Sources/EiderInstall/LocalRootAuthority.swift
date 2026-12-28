@@ -10,15 +10,15 @@ public enum LocalInstallStatus: Sendable, Equatable {
     /// it. Also reported for a root made before the server moved to the LAN address, whose name
     /// constraints only permit loopback (`hasOutdatedRoot()` tells the two apart).
     case notSetUp
-    /// No Wi-Fi or other private-network address to serve from (`LocalNetwork`).
-    case needsWiFi
     /// The root exists, but iOS does not trust it: the profile is not installed, or full trust
     /// is not turned on in Settings > General > About > Certificate Trust Settings.
     case needsTrust
-    /// The probe could not connect to the app's own server at all (not a certificate failure);
-    /// most likely Local Network access for the app is turned off.
+    /// iOS refused the connection to the server at the LAN address for want of Local Network
+    /// permission, and loopback did not answer either.
+    case localNetworkOff
+    /// The app could not connect to its own server at any address (not a certificate failure).
     case unreachable
-    /// An HTTPS request to the server at the device's LAN address with the default system
+    /// An HTTPS request to the server, at the LAN address or loopback, with the default system
     /// trust succeeded.
     case ready
 }
@@ -193,7 +193,7 @@ public actor LocalRootAuthority {
     /// changed).
     public func serverIdentity(for addresses: [DeviceAddress] = []) throws -> ServerIdentity {
         // The root's name constraints would make any other address fail verification on iOS.
-        if let outside = addresses.first(where: { !LocalNetwork.isPrivate($0.bytes) }) {
+        if let outside = addresses.first(where: { !$0.isLoopback && !LocalNetwork.isPrivate($0.bytes) }) {
             throw KeychainStore.Failure(operation: "server identity for \(outside), outside the private ranges",
                                         status: errSecParam)
         }
@@ -201,7 +201,7 @@ public actor LocalRootAuthority {
         let key = try store.privateKey(tag: leafKeyTag)
             ?? store.createPrivateKey(tag: leafKeyTag, label: Self.leafCommonName + " key")
         let publicKey = try Certificate.PrivateKey(key).publicKey
-        let ipAddresses = [[127, 0, 0, 1]] + addresses.map(\.bytes)
+        let ipAddresses = [DeviceAddress.loopback.bytes] + addresses.filter { !$0.isLoopback }.map(\.bytes)
 
         var leaf = try store.certificate(label: leafLabel)
         if let current = leaf, !isUsable(current, root: root, publicKey: publicKey, ipAddresses: ipAddresses) {
@@ -270,42 +270,88 @@ public actor LocalRootAuthority {
 
     // MARK: Trust status
 
-    /// `.ready` when an HTTPS request to the install server at this device's LAN address,
-    /// presenting our leaf, succeeds with the default system trust (a URLSession without a
-    /// delegate): that only happens once the user installed the profile and turned on full
-    /// trust for the root, and it is the same address and trust appstored uses. Does not create
-    /// a root. Listening on and connecting to the Wi-Fi address is what may raise iOS's Local
-    /// Network prompt, so calling this during setup raises it there rather than mid-install.
+    /// `.ready` when an HTTPS request to the install server at one of this device's addresses
+    /// (`LocalNetwork.installAddresses()`), presenting our leaf, succeeds with the default system
+    /// trust (a URLSession without a delegate): that only happens once the user installed the
+    /// profile and turned on full trust for the root, and it is the trust appstored uses. Does
+    /// not create a root. Listening on and connecting to the Wi-Fi address is what may raise
+    /// iOS's Local Network prompt, so calling this during setup raises it there rather than
+    /// mid-install.
     public func status() async -> LocalInstallStatus {
-        await status(probeWith: nil, address: LocalNetwork.installAddress())
+        await status(probeWith: nil, addresses: LocalNetwork.installAddresses())
     }
 
     /// `session` stands in for the default-trust session in tests on the Mac, where the root
     /// cannot be trusted system-wide without prompting the owner.
-    func status(probeWith session: URLSession?, address: DeviceAddress?) async -> LocalInstallStatus {
+    func status(probeWith session: URLSession?, addresses: [DeviceAddress]) async -> LocalInstallStatus {
         guard (try? hasRoot()) == true else { return .notSetUp }
-        guard let address else { return .needsWiFi }
-        guard let server = try? serverIdentity(for: [address]) else { return .needsTrust }
-        switch await Self.probe(server, at: address, session: session) {
-        case .ok: return .ready
-        case .untrusted: return .needsTrust
-        case .unreachable: return .unreachable
+        guard let serving = try? await serving(among: addresses, probeWith: session) else { return .needsTrust }
+        switch serving.choice {
+        case .serve(_, let trusted): return trusted ? .ready : .needsTrust
+        case .localNetworkDenied: return .localNetworkOff
+        case .noAnswer: return .unreachable
         }
+    }
+
+    /// The candidate an install should be served from, found by probing each in order, and the
+    /// identity (one leaf for all of them) its server presents.
+    func serving(among candidates: [DeviceAddress], probeWith session: URLSession? = nil) async throws
+        -> (choice: ServingChoice, identity: ServerIdentity) {
+        let identity = try serverIdentity(for: candidates)
+        let choice = await Self.choose(from: candidates) { await Self.probe(identity, at: $0, session: session) }
+        if case .serve(let address, let trusted) = choice {
+            LocalHTTPServer.log.notice("""
+                serving from \(address.description, privacy: .public) on \
+                \(address.interface, privacy: .public), trusted: \(trusted, privacy: .public)
+                """)
+        }
+        return (choice, identity)
+    }
+
+    enum ServingChoice: Equatable {
+        /// `trusted` is false when TLS answered but refused the certificate.
+        case serve(DeviceAddress, trusted: Bool)
+        case localNetworkDenied
+        case noAnswer
+    }
+
+    /// The first candidate that answers, a trusted answer before an untrusted one. A denied
+    /// Local Network permission is reported only when no other candidate answered at all.
+    static func choose(from candidates: [DeviceAddress], probe: (DeviceAddress) async -> ProbeResult) async
+        -> ServingChoice {
+        var untrusted: DeviceAddress?
+        var denied = false
+        for address in candidates {
+            switch await probe(address) {
+            case .ok: return .serve(address, trusted: true)
+            case .untrusted: untrusted = untrusted ?? address
+            case .localNetworkDenied: denied = true
+            case .unreachable: break
+            }
+        }
+        if let untrusted { return .serve(untrusted, trusted: false) }
+        return denied ? .localNetworkDenied : .noAnswer
     }
 
     enum ProbeResult: Equatable {
         case ok
         /// TLS refused the certificate (or the request got an unexpected answer).
         case untrusted
+        /// iOS would not let the app connect to a local network address.
+        case localNetworkDenied
         /// No connection at all: the listener did not start or the connection failed.
         case unreachable
     }
+
+    /// A connection from the device to itself answers within milliseconds; an address that has
+    /// not by now is not going to, and the next candidate is waiting.
+    static let probeTimeout: TimeInterval = 3
 
     static func probe(_ server: ServerIdentity, at address: DeviceAddress, session: URLSession?) async
         -> ProbeResult {
         let token = randomHex(bytes: 16)
         let body = Data("eider-ok".utf8)
-        let http = LocalHTTPServer(identity: server.identity, binding: .address(address)) { request in
+        let http = LocalHTTPServer(identity: server.identity, binding: .serving(address)) { request in
             request.path == "/\(token)/probe" ? .data(body, contentType: "text/plain") : nil
         }
         let port: UInt16
@@ -321,29 +367,34 @@ public actor LocalRootAuthority {
         let session = session ?? URLSession(configuration: .ephemeral)
         defer { if ownSession { session.finishTasksAndInvalidate() } }
         let url = URL(string: "https://\(address):\(port)/\(token)/probe")!
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: probeTimeout)
         do {
             let (data, response) = try await session.data(for: request)
             let ok = (response as? HTTPURLResponse)?.statusCode == 200 && data == body
             LocalHTTPServer.log.info("probe of \(address, privacy: .public) answered, ok: \(ok, privacy: .public)")
             return ok ? .ok : .untrusted
         } catch {
-            let result = classify(error)
+            let result = classify(error, at: address)
             LocalHTTPServer.log.notice(
                 "probe of \(address, privacy: .public) failed (\(String(describing: result), privacy: .public)): \(error, privacy: .public)")
             return result
         }
     }
 
-    /// Certificate failures mean the root is not trusted yet; anything else means the request
-    /// never reached a TLS handshake.
-    static func classify(_ error: Error) -> ProbeResult {
+    /// Certificate failures mean the root is not trusted yet. "Not connected to the internet"
+    /// for a local network address is how URLSession reports a denied Local Network permission;
+    /// loopback needs none. Anything else, a timeout included, means the request never reached a
+    /// TLS handshake.
+    static func classify(_ error: Error, at address: DeviceAddress) -> ProbeResult {
         guard let error = error as? URLError else { return .unreachable }
         switch error.code {
         case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .secureConnectionFailed, .cancelled, .clientCertificateRejected,
              .clientCertificateRequired:
             return .untrusted
+        case .notConnectedToInternet where !address.isLoopback:
+            return .localNetworkDenied
         default:
             return .unreachable
         }
