@@ -156,6 +156,12 @@ and refuses a mismatch. Any other value is ignored with a warning, because
 lists in the wild put other digests in that field. Publish a SHA-256 whenever
 you can; it is the only integrity check a source can offer.
 
+## Downloads
+
+An IPA of 4 MB or more from a host that serves byte ranges (and sends an ETag
+or Last-Modified) is fetched in up to 16 parallel parts, each resumed where it
+stopped. Other downloads use one stream.
+
 ## URL rules
 
 - `https` only. `http` is accepted only for loopback hosts (`localhost`,

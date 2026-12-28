@@ -1,5 +1,5 @@
 title: The eider command line
-description: Every eider command with its options and examples: source, search, info, install, list, update, open, doctor, scale and uninstall, plus JSON output and exit codes.
+description: Every eider command with its options and examples: source, search, info, install, list, update, open, doctor, scale, uninstall, appstore and self-update, plus JSON output and exit codes.
 ---
 <h1>The <code>eider</code> command line</h1>
 <p class="lede">Sources, search, install, update, launch checks and interface size are all available from the terminal. <code>eider --help</code> lists the commands and <code>eider help &lt;command&gt;</code> explains each.</p>
@@ -79,7 +79,7 @@ eider uninstall com.example.app --remove-data      <span class="cmt"># to the Tr
 
 <h2 id="install-cmd"><code>eider install</code></h2>
 <pre><code>eider install [&lt;options&gt;] &lt;target&gt;</code></pre>
-<p>The target is a <code>.ipa</code> file, an https address of one, the bundle id of an app in your sources, or its full entry id when several share the bundle id. The argument is treated as a file or address only when it contains a slash or ends in <code>.ipa</code>; otherwise it is a bundle id.</p>
+<p>The target is a <code>.ipa</code> file, an https address of one, the bundle id of an app in your sources, or its full entry id when several share the bundle id. An argument containing <code>|</code> is a full entry id. Otherwise an <code>http</code>, <code>https</code>, <code>file</code> or <code>eider://install/</code> address is downloaded or opened, an argument with a slash or ending in <code>.ipa</code> is a file, and anything else is a bundle id.</p>
 <table>
   <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
   <tbody>
