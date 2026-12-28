@@ -108,7 +108,9 @@ private struct UpdateRow: View {
                 StepList(job: job).font(.caption)
             }
             if model.isOwn(offer) {
-                Text("Eider closes while the new version installs. Open it again when the Home Screen icon is ready.")
+                Text(model.installMethod == .manifestServer
+                     ? "After the download, go to the Home Screen: iOS installs the update once you leave Eider."
+                     : "Eider closes while the new version installs. Open it again when the Home Screen icon is ready.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let notes = offer.version.notes, !notes.isEmpty {

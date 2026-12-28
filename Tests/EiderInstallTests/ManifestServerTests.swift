@@ -86,6 +86,17 @@ final class ManifestServerTests: XCTestCase {
         guard case .unreachable = gone else { return XCTFail("\(gone)") }
     }
 
+    /// Without Wi-Fi the IPA is served from 127.0.0.1, so a server that only takes private
+    /// addresses would pass the check and then fail every install.
+    func testProbeNoticesAServerThatRefusesALoopbackIPA() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PrivateOnlyManifestServer.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let result = await ManifestServer.probe(URL(string: "https://manifests.example/m.plist")!, session: session)
+        XCTAssertEqual(result, .refusesLoopback)
+    }
+
     func testProbeQueryLooksLikeARealInstall() throws {
         let url = try XCTUnwrap(ManifestServer.probeURL(base: URL(string: "https://h.example/m.plist")!))
         let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
@@ -93,5 +104,21 @@ final class ManifestServerTests: XCTestCase {
         let ipa = try XCTUnwrap(items.last?.value.flatMap(URL.init(string:)))
         XCTAssertEqual(ipa.scheme, "https")
         XCTAssertNotNil(ipa.path.range(of: "^/[0-9a-f]{32}/app\\.ipa$", options: .regularExpression), ipa.path)
+    }
+}
+
+/// Answers 200 for an IPA URL on a private address and 400 for one on 127.0.0.1.
+private final class PrivateOnlyManifestServer: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let loopback = url.absoluteString.contains("127.0.0.1")
+        let response = HTTPURLResponse(url: url, statusCode: loopback ? 400 : 200, httpVersion: nil,
+                                       headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

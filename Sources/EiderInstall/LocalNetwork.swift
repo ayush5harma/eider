@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 /// An IPv4 address of one of this device's network interfaces.
 public struct DeviceAddress: Sendable, Hashable, CustomStringConvertible {
@@ -14,18 +15,20 @@ public struct DeviceAddress: Sendable, Hashable, CustomStringConvertible {
 
     /// Dotted quad, as it goes into a URL and a certificate's subjectAltName.
     public var description: String { bytes.map(String.init).joined(separator: ".") }
+
+    public static let loopback = DeviceAddress(interface: "lo0", bytes: [127, 0, 0, 1])
+
+    public var isLoopback: Bool { bytes == Self.loopback.bytes }
 }
 
 /// Which address the install server answers on, and which connections it answers.
 ///
-/// Measured on an iPhone 17 Pro, iOS 27.3, 2026-11-28 (device syslog): appstored refuses a
-/// manifest served from loopback before it connects at all:
-/// `The manifest URL isn't external: https://127.0.0.1:<port>/<token>/manifest.plist`
-/// (ASDErrorDomain 850 "Invalid manifest URL"), and later the same day refused one served at the
-/// iPhone's own Wi-Fi address with the same message. It did fetch the IPA from the iPhone's
-/// Wi-Fi address when a manifest on another host (the Mac, 192.168.1.117) named it there, so
-/// the manifest comes from a `ManifestServer` and this server, on the device's own Wi-Fi/LAN
-/// address, serves only the IPA and answers only connections that come from the device itself.
+/// Measured on an iPhone 17 Pro, iOS 27.3. appstored refuses a manifest the iPhone serves
+/// itself, from loopback or its own Wi-Fi address ("The manifest URL isn't external",
+/// 2026-11-28), so the manifest comes from a `ManifestServer`. The IPA that manifest names may
+/// be at the iPhone's Wi-Fi address (2026-11-28) or at 127.0.0.1 (2026-12-29, on mobile data).
+/// This server serves only the IPA and answers only connections that come from the device
+/// itself.
 public enum LocalNetwork {
     /// One interface address as getifaddrs reports it.
     public struct InterfaceAddress: Sendable, Equatable {
@@ -52,8 +55,7 @@ public enum LocalNetwork {
         ([100, 64, 0, 0], 10),
     ]
 
-    public static let noAddressMessage =
-        "Connect to Wi-Fi to install: iOS will not take an install link served from this iPhone's internal address."
+    static let log = Logger(subsystem: "io.github.ayush5harma.EideriOS", category: "install")
 
     /// Every address of every interface, IPv4 and IPv6.
     public static func interfaceAddresses() -> [InterfaceAddress] {
@@ -85,25 +87,37 @@ public enum LocalNetwork {
         return result
     }
 
-    /// The address to serve an install from right now, or nil without Wi-Fi or another private
-    /// network.
-    public static func installAddress() -> DeviceAddress? {
-        installAddress(from: interfaceAddresses())
+    /// Where an install may be served from right now, best first. Which one serves is decided
+    /// by probing them (`LocalRootAuthority.choose`).
+    public static func installAddresses() -> [DeviceAddress] {
+        let all = interfaceAddresses()
+        let candidates = installAddresses(from: all)
+        // Named so the device log says which interface holds an address left out.
+        for other in all where other.isUp && !other.isLoopback && other.bytes.count == 4 && isPrivate(other.bytes) {
+            let address = DeviceAddress(interface: other.interface, bytes: other.bytes)
+            guard !candidates.contains(address) else { continue }
+            log.notice("""
+                not serving from \(address.description, privacy: .public) on \
+                \(address.interface, privacy: .public): not a local network interface
+                """)
+        }
+        return candidates
     }
 
-    /// An up, non-loopback IPv4 address in a private range: en0 (Wi-Fi) first, then the
-    /// hotspot bridge and other Ethernet-like interfaces, then anything else (a VPN tunnel).
-    static func installAddress(from addresses: [InterfaceAddress]) -> DeviceAddress? {
-        let candidates = addresses.filter { $0.isUp && !$0.isLoopback && $0.bytes.count == 4 && isPrivate($0.bytes) }
-        func rank(_ interface: String) -> Int {
-            if interface == "en0" { return 0 }
-            if interface.hasPrefix("bridge") || interface.hasPrefix("en") { return 1 }
-            return 2
+    /// The up, private IPv4 addresses of en0 (Wi-Fi), then of the hotspot bridge and other
+    /// Ethernet-like interfaces, then loopback, which is always there.
+    ///
+    /// Tunnels and the carrier's interface are never candidates, private range or not: loopback
+    /// reaches this device without them. Measured 2026-12-29: on a VPN's tunnel address
+    /// (10/8) the listener saw the same connection arrive once a second and the handshake never
+    /// completed, so the install timed out.
+    static func installAddresses(from addresses: [InterfaceAddress]) -> [DeviceAddress] {
+        let local = addresses.filter {
+            $0.isUp && !$0.isLoopback && $0.bytes.count == 4 && isPrivate($0.bytes)
+                && ($0.interface.hasPrefix("en") || $0.interface.hasPrefix("bridge"))
         }
-        let best = candidates.enumerated().min { lhs, rhs in
-            (rank(lhs.element.interface), lhs.offset) < (rank(rhs.element.interface), rhs.offset)
-        }?.element
-        return best.map { DeviceAddress(interface: $0.interface, bytes: $0.bytes) }
+        let ordered = local.filter { $0.interface == "en0" } + local.filter { $0.interface != "en0" }
+        return ordered.map { DeviceAddress(interface: $0.interface, bytes: $0.bytes) } + [.loopback]
     }
 
     static func isPrivate(_ bytes: [UInt8]) -> Bool {

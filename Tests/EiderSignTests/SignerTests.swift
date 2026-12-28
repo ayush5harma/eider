@@ -71,6 +71,30 @@ final class SignerTests: XCTestCase {
         XCTAssertNotNil(info["CFBundleURLTypes"])
     }
 
+    /// Eider's own IPA ships OpenSSL.framework/OpenSSL read-only (mode 0555) and unpacking keeps
+    /// the mode, so the iPhone could not sign its own update: "Can't parse BundleExecute file!"
+    /// (measured 2026-12-29). zsign rewrites executables in place.
+    func testSignsAnAppWhoseExecutablesAreReadOnly() async throws {
+        let app = try ProbeApp.build(in: material.directory)
+        let binaries = ["Probe", "Frameworks/libEiderProbe.dylib", "PlugIns/Widget.appex/Widget"]
+        for binary in binaries {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o555], ofItemAtPath: app.appendingPathComponent(binary).path)
+        }
+
+        // A library to inject keeps its mode when it is copied in.
+        let extra = material.directory.appendingPathComponent("libExtra.dylib")
+        try FileManager.default.copyItem(at: app.appendingPathComponent("Frameworks/libEiderProbe.dylib"), to: extra)
+        var options = SigningOptions()
+        options.injectLibraries = [extra]
+
+        try await Signer.sign(appAt: app, certificate: try certificate(), options: options)
+
+        for binary in binaries + ["Frameworks/libExtra.dylib"] {
+            try assertCMSVerifies(app.appendingPathComponent(binary))
+        }
+    }
+
     func testAppliesTheSigningOptions() async throws {
         let app = try ProbeApp.build(in: material.directory)
         let options = SigningOptions(

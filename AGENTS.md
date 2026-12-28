@@ -34,6 +34,13 @@ agent must not undo.
   `EIDER_LIVE_DOWNLOAD=1`. Its one-stream half can be cut by the host; the
   ranged half is the one that must pass.
 
+## Installing on the device (`Sources/EiderInstall/`)
+
+- Serve the IPA from a LAN (`en*`, `bridge*`) address or 127.0.0.1, never a
+  tunnel or cellular one, and only blame Local Network for a refused LAN
+  address. Signing and the release IPA must cope with read-only files. Why:
+  docs/IOS.md, measured 29 Dec 2026.
+
 ## iPad layout
 
 - A wide pane gets card grids (columns from `PaneColumns`), chosen by width and

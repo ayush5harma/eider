@@ -94,7 +94,7 @@ final class PinnedRootDelegate: NSObject, URLSessionDelegate {
 /// This Mac's own private-network address, picked the way the iPhone picks its own; the tests
 /// serve from it as the app does from the iPhone's Wi-Fi address.
 func macInstallAddress() throws -> DeviceAddress {
-    guard let address = LocalNetwork.installAddress() else {
+    guard let address = LocalNetwork.installAddresses().first, address != .loopback else {
         throw XCTSkip("No private-network IPv4 address on this Mac.")
     }
     return address

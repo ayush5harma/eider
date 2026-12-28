@@ -40,6 +40,9 @@ public enum ManifestServer {
     /// What a request to the manifest server got back.
     public enum Reachability: Sendable, Equatable {
         case reachable
+        /// It serves a manifest for an IPA on a private address but refuses one on 127.0.0.1,
+        /// which is where a phone without Wi-Fi serves it.
+        case refusesLoopback
         /// It answered, but not as a manifest server does (a wrong secret in the path, most
         /// likely, for a 404 or 403).
         case unexpectedStatus(Int)
@@ -116,28 +119,37 @@ public enum ManifestServer {
 
     /// The query `probe` sends: shaped like a real install's, for an app that does not exist,
     /// so a server that validates its query still answers 200 (or 400 if it is stricter).
-    static func probeURL(base: URL) -> URL? {
-        let ipa = URL(string: "https://192.168.0.1:1/\(String(repeating: "0", count: 32))/app.ipa")!
+    static func probeURL(base: URL, host: String = "192.168.0.1") -> URL? {
+        let ipa = URL(string: "https://\(host):1/\(String(repeating: "0", count: 32))/app.ipa")!
         return manifestURL(base: base, bundleID: "dev.eider.reachability-check", version: "1",
                            title: "Eider check", ipa: ipa)
     }
 
     /// Asks the manifest server for a manifest with the system's default trust, as appstored
     /// does. 200 and 400 count as reachable: a manifest server that refuses the made-up query
-    /// is still there.
+    /// is still there. One that answers 200 is asked again with a 127.0.0.1 IPA.
     public static func probe(_ base: URL, session: URLSession? = nil) async -> Reachability {
-        guard let url = probeURL(base: base) else { return .unreachable("Could not build a request.") }
+        guard let url = probeURL(base: base), let loopback = probeURL(base: base, host: "127.0.0.1") else {
+            return .unreachable("Could not build a request.")
+        }
         let ownSession = session == nil
         let session = session ?? URLSession(configuration: .ephemeral)
         defer { if ownSession { session.finishTasksAndInvalidate() } }
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        func status(_ url: URL) async throws -> Int {
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+            let (_, response) = try await session.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
         let host = base.host ?? "?"
         do {
-            let (_, response) = try await session.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let result = reachability(forStatus: status)
-            log.info("manifest server \(host, privacy: .public) answered \(status, privacy: .public)")
-            return result
+            let answer = try await status(url)
+            log.info("manifest server \(host, privacy: .public) answered \(answer, privacy: .public)")
+            // A failure of the second request says nothing about the server's rules.
+            if answer == 200, let second = try? await status(loopback), second != 200 {
+                log.notice("manifest server \(host, privacy: .public) refuses 127.0.0.1: \(second, privacy: .public)")
+                return .refusesLoopback
+            }
+            return reachability(forStatus: answer)
         } catch {
             log.notice("manifest server \(host, privacy: .public) unreachable: \(error, privacy: .public)")
             return .unreachable(error.localizedDescription)

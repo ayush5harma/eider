@@ -126,21 +126,42 @@ final class LocalInstallerTests: XCTestCase {
         XCTAssertEqual(ended, 1)
     }
 
-    /// Without Wi-Fi there is no address appstored would take: say so instead of serving a
-    /// loopback link it refuses as not external.
-    func testInstallWithoutWiFiAsksForWiFi() async throws {
+    /// Without Wi-Fi the IPA is served from loopback: appstored takes the asset from there when
+    /// the manifest comes from another host (measured 2026-12-29).
+    func testInstallWithoutWiFiServesFromLoopback() async throws {
+        let received = expectation(description: "IPA received")
+        let box = DataBox()
+        let installer = LocalInstaller(authority: authority, opener: iOSStandIn { data in
+            box.data = data
+            received.fulfill()
+        }, background: .none, grace: 0.2, installAddresses: { [.loopback] })
+
+        let stream = try await installer.install(ipa: ipa, bundleID: "a", version: "1", title: "A",
+                                                 manifestBase: manifestBase)
+        var progress: [InstallProgress] = []
+        for try await step in stream { progress.append(step) }
+        await fulfillment(of: [received], timeout: 10)
+
+        XCTAssertEqual(box.data, ipaData)
+        guard case .serving(let manifest) = progress.first else { return XCTFail("\(progress)") }
+        let asset = try XCTUnwrap(URLComponents(url: manifest, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "url" }?.value.flatMap(URL.init(string:)))
+        XCTAssertEqual(asset.host, "127.0.0.1")
+        XCTAssertEqual(progress.last, .handedToIOS)
+    }
+
+    func testInstallThrowsWhenNoAddressAnswers() async throws {
         let log = ActivityLog()
         let installer = LocalInstaller(authority: authority, opener: { _ in
             XCTFail("opened a link without an address to serve from")
             return true
-        }, background: activity(log), installAddress: { nil })
+        }, background: activity(log), installAddresses: { [] })
         do {
             _ = try await installer.install(ipa: ipa, bundleID: "a", version: "1", title: "A", manifestBase: manifestBase)
-            XCTFail("expected needsWiFi")
+            XCTFail("expected unreachable")
         } catch let error as LocalInstaller.Error {
-            XCTAssertEqual(error, .needsWiFi)
-            XCTAssertEqual(error.description,
-                           "Connect to Wi-Fi to install: iOS will not take an install link served from this iPhone's internal address.")
+            XCTAssertEqual(error, .unreachable)
+            XCTAssertFalse(error.description.contains("Local Network"), error.description)
         }
         let begun = await log.begun
         XCTAssertEqual(begun, 0)

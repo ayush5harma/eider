@@ -96,6 +96,8 @@ actor ZsignEngine {
             entitlementsURL = url
         }
 
+        // zsign and the injector rewrite files in place.
+        try AppBundle.makeWritable(app.url)
         try app.applyEdits(options, removing: removed, report: &report)
         // zsign with one identity replaces only the main app's profile, so
         // an extension kept the one it shipped with and iOS refused the

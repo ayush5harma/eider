@@ -10,7 +10,7 @@ import UIKit
 /// 2. and 3. Eider's own root certificate, name-constrained to 127.0.0.1,
 ///    localhost and the private network ranges, installed as a profile and
 ///    fully trusted, after which iOS accepts the app's HTTPS server at the
-///    iPhone's Wi-Fi address for the IPA.
+///    iPhone's Wi-Fi address, or loopback without Wi-Fi, for the IPA.
 /// Driven by the readiness check, which asks the manifest server and probes
 /// the local server with the system's own trust.
 ///
@@ -77,8 +77,9 @@ private struct ManifestSetupSections: View {
     /// or silent the certificate was not looked at, so its steps stay listed.
     private var needsCertificateSteps: Bool {
         switch model.installReadiness {
-        case .needsManifestServer?, .manifestServerUnreachable?, .notSetUp?, .certificateOutdated?, .needsTrust?, nil: true
-        case .needsWiFi?, .unreachable?, .ready?: false
+        case .needsManifestServer?, .manifestServerUnreachable?, .manifestServerRefusesLoopback?, .notSetUp?,
+             .certificateOutdated?, .needsTrust?, nil: true
+        case .localNetworkOff?, .unreachable?, .ready?: false
         }
     }
 
@@ -96,10 +97,8 @@ private struct ManifestSetupSections: View {
         switch model.installReadiness {
         case .ready?:
             Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(.green)
-        case .needsWiFi?:
-            Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(.orange)
-        case .needsManifestServer?, .manifestServerUnreachable?, .needsTrust?, .notSetUp?, .certificateOutdated?,
-             .unreachable?:
+        case .needsManifestServer?, .manifestServerUnreachable?, .manifestServerRefusesLoopback?, .needsTrust?,
+             .notSetUp?, .certificateOutdated?, .localNetworkOff?, .unreachable?:
             Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
         case nil:
             Image(systemName: "questionmark.circle").font(.title2).foregroundStyle(.secondary)
@@ -111,11 +110,12 @@ private struct ManifestSetupSections: View {
         case .ready?: "Ready"
         case .needsManifestServer?: "Add Your Manifest Server"
         case .manifestServerUnreachable?: "Manifest Server Not Answering"
+        case .manifestServerRefusesLoopback?: "Connect to Wi-Fi"
         case .needsTrust?: "Needs Trust"
         case .notSetUp?: "Not Set Up"
         case .certificateOutdated?: "Install the Certificate Again"
-        case .needsWiFi?: "Connect to Wi-Fi"
-        case .unreachable?: "Local Network Is Off"
+        case .localNetworkOff?: "Local Network Is Off"
+        case .unreachable?: "Can't Reach Eider's Server"
         case nil: "Not Checked"
         }
     }
@@ -127,13 +127,16 @@ private struct ManifestSetupSections: View {
             "iOS refuses an install manifest served by \(ThisDevice.this) itself. Add the manifest server on your computer in step 1."
         case .manifestServerUnreachable?:
             "Eider could not get an answer from \(model.manifestServer.map(ManifestServerAddress.masked) ?? "the manifest server"). Check that it is running, that \(ThisDevice.this) is on its network, and that its certificate is trusted here."
+        case .manifestServerRefusesLoopback?:
+            "Without Wi-Fi Eider serves the app from 127.0.0.1, which your manifest server refuses. Connect to Wi-Fi, or let the server accept 127.0.0.1."
         case .needsTrust?: "Install Eider's certificate and turn on full trust for it."
         case .notSetUp?: "A one-time setup lets Eider install apps on this device."
         case .certificateOutdated?:
-            "iOS only takes installs served from \(ThisDevice.this)'s Wi-Fi address, which the certificate you installed earlier does not cover. Install the new one and trust it."
-        case .needsWiFi?: InstallReadiness.wifiMessage
-        case .unreachable?:
+            "The certificate you installed earlier covers only \(ThisDevice.this)'s internal address. Install the new one and trust it."
+        case .localNetworkOff?:
             "Eider could not reach its own server on \(ThisDevice.this). Turn on Local Network for Eider in Settings > Privacy & Security > Local Network, then check again."
+        case .unreachable?:
+            "Eider could not reach its own server on \(ThisDevice.this). Connect to Wi-Fi and check again, or set the install method to Pairing."
         case nil: "Eider has not checked yet."
         }
     }

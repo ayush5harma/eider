@@ -135,8 +135,7 @@ final class LocalRootAuthorityTests: XCTestCase {
         let outdated = try await current.hasOutdatedRoot()
         XCTAssertFalse(hasRoot)
         XCTAssertTrue(outdated)
-        let status = await current.status(probeWith: nil, address: DeviceAddress(interface: "en0",
-                                                                                   bytes: [192, 168, 1, 40]))
+        let status = await current.status(probeWith: nil, addresses: [.loopback])
         XCTAssertEqual(status, .notSetUp)
 
         let profile = try await current.mobileconfig()

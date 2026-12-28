@@ -205,19 +205,24 @@ final class LocalInstallServerTests: XCTestCase {
         let untrusted = await authority.status()
         XCTAssertEqual(untrusted, .needsTrust)
         // Standing in for a device where the user trusted the root.
-        let trusted = await authority.status(probeWith: session, address: address)
+        let trusted = await authority.status(probeWith: session, addresses: [address])
         XCTAssertEqual(trusted, .ready)
-        // No Wi-Fi: nothing appstored would take.
-        let offline = await authority.status(probeWith: session, address: nil)
-        XCTAssertEqual(offline, .needsWiFi)
+        // No Wi-Fi: loopback serves, under the same root and leaf.
+        let offline = await authority.status(probeWith: session, addresses: [.loopback])
+        XCTAssertEqual(offline, .ready)
+        let nothing = await authority.status(probeWith: session, addresses: [])
+        XCTAssertEqual(nothing, .unreachable)
     }
 
     func testProbeTellsAnUntrustedRootFromNoConnection() {
-        XCTAssertEqual(LocalRootAuthority.classify(URLError(.serverCertificateUntrusted)), .untrusted)
-        XCTAssertEqual(LocalRootAuthority.classify(URLError(.secureConnectionFailed)), .untrusted)
-        XCTAssertEqual(LocalRootAuthority.classify(URLError(.notConnectedToInternet)), .unreachable)
-        XCTAssertEqual(LocalRootAuthority.classify(URLError(.cannotConnectToHost)), .unreachable)
-        XCTAssertEqual(LocalRootAuthority.classify(URLError(.timedOut)), .unreachable)
+        func classify(_ code: URLError.Code) -> LocalRootAuthority.ProbeResult {
+            LocalRootAuthority.classify(URLError(code), at: .loopback)
+        }
+        XCTAssertEqual(classify(.serverCertificateUntrusted), .untrusted)
+        XCTAssertEqual(classify(.secureConnectionFailed), .untrusted)
+        XCTAssertEqual(classify(.notConnectedToInternet), .unreachable)
+        XCTAssertEqual(classify(.cannotConnectToHost), .unreachable)
+        XCTAssertEqual(classify(.timedOut), .unreachable)
     }
 
     func testItmsServicesURLPercentEncodesTheManifestURL() {
