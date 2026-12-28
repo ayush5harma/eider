@@ -30,11 +30,11 @@ description: Eider's security model (untrusted sources and IPAs, encrypted IPAs 
   <li>Encrypted binaries are refused.</li>
   <li>A catalog install must yield the app the source listed. A bundle already at the destination is replaced only if Eider installed it or you pass <code>--force</code>, and the old copy goes to the Trash, never deleted.</li>
   <li>Signing gives an app a fixed sandbox entitlement set plus its own app-group ids. Entitlements that belong to a developer account are not copied.</li>
-  <li>The install path runs only a short list of system programs (<code>codesign</code>, <code>unzip</code>, <code>ditto</code>, <code>open</code>, <code>log</code>, <code>lsregister</code>), never developer tools.</li>
+  <li>Eider on the Mac runs only a short list of system programs (<code>codesign</code>, <code>unzip</code>, <code>ditto</code>, <code>open</code>, <code>log</code>, <code>lsregister</code>, and <code>tar</code> to unpack <code>tdl</code>), never developer tools. The App Store section also runs <code>tdl</code>, which Eider downloads and checks against a pinned SHA-256.</li>
 </ul>
 <h3>Secrets and trust on iOS</h3>
 <ul>
-  <li>Certificate passwords and the manifest server's URL (its path is a secret) are kept in the Keychain on the device only, never in a plist or database. A pairing file grants full access to the iPhone: the app keeps it in its own container or the Keychain, never logs it, and its library's messages never contain key bytes.</li>
+  <li>Certificate passwords and the manifest server's URL (its path is a secret) are kept in the Keychain on the device only, never in a plist or database. A pairing file grants full access to the iPhone: the app keeps it in the Keychain on the device only, never logs it, and its library's messages never contain key bytes.</li>
   <li>The local root that signs the install server's certificate is <strong>name-constrained</strong> to loopback and private address ranges plus <code>localhost</code>, with its private key held in the Keychain and never exported. Even a leaked key could not vouch for a public site. Eider does not ship or download anyone's published private key.</li>
   <li>The install server answers only the iPhone itself, serves one path under a random 128-bit token per install, and stops shortly after the IPA has been served. See <a href="ios.html#local-trust">the details</a>.</li>
 </ul>
