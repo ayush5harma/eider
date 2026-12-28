@@ -86,7 +86,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            AdaptivePane {
+            AdaptivePane(inSheet: true) {
                 ScrollViewReader { proxy in
                     Form {
                         InstallSetupSections()

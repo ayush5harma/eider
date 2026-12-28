@@ -347,16 +347,26 @@ struct MarkdownNotes: View {
 /// keep the list. Height must be regular too: an iPhone on its side is wide
 /// but has no room for columns of cards.
 struct AdaptivePane<Narrow: View, Wide: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// A sheet is judged by its width alone: it has no tab bar to keep
+    /// tracking, and its size class is not the window's.
+    var inSheet = false
     @ViewBuilder let narrow: () -> Narrow
     @ViewBuilder let wide: (_ width: CGFloat) -> Wide
 
     var body: some View {
-        GeometryReader { proxy in
-            if verticalSizeClass != .compact, proxy.size.width >= Layout.wideWidth {
-                wide(proxy.size.width)
-            } else {
-                narrow()
+        if verticalSizeClass == .compact || (!inSheet && horizontalSizeClass == .compact) {
+            // The list itself, with nothing around it: inside a GeometryReader
+            // the iPhone's tab bar stopped minimizing as Library scrolled.
+            narrow()
+        } else {
+            GeometryReader { proxy in
+                if proxy.size.width >= Layout.wideWidth {
+                    wide(proxy.size.width)
+                } else {
+                    narrow()
+                }
             }
         }
     }

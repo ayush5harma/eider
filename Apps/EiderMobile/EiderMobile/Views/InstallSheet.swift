@@ -27,7 +27,7 @@ struct InstallSheet: View {
 
     var body: some View {
         NavigationStack {
-            AdaptivePane {
+            AdaptivePane(inSheet: true) {
                 Form {
                     appSections
                     optionSections
