@@ -56,46 +56,59 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder private var otherSections: some View {
+        Section {
+            NavigationLink {
+                SigningDefaultsView()
+            } label: {
+                Label("Signing Defaults", systemImage: "signature")
+            }
+            .accessibilityIdentifier("settings.signingDefaults")
+        }
+
+        Section("About") {
+            LabeledContent("Version", value: version)
+            selfUpdateRow
+            Link(destination: Self.repository) {
+                Label("Eider on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
+            }
+        }
+        .id("about")
+
+        Section("Licences") {
+            ForEach(Self.licences) { item in
+                Link(destination: item.url) {
+                    LabeledContent(item.name, value: item.licence)
+                }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-            Form {
-                InstallSetupSections()
-
-                Section {
-                    NavigationLink {
-                        SigningDefaultsView()
-                    } label: {
-                        Label("Signing Defaults", systemImage: "signature")
+            AdaptivePane {
+                ScrollViewReader { proxy in
+                    Form {
+                        InstallSetupSections()
+                        otherSections
                     }
-                    .accessibilityIdentifier("settings.signingDefaults")
-                }
-
-                Section("About") {
-                    LabeledContent("Version", value: version)
-                    selfUpdateRow
-                    Link(destination: Self.repository) {
-                        Label("Eider on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
+                    #if DEBUG
+                    // ScreenshotDriver: EIDER_SETTINGS_SCROLL=about shows the About section without a swipe.
+                    .task {
+                        guard ProcessInfo.processInfo.environment["EIDER_SETTINGS_SCROLL"] == "about" else { return }
+                        try? await Task.sleep(for: .milliseconds(600))
+                        proxy.scrollTo("about", anchor: .top)
                     }
+                    #endif
                 }
-                .id("about")
-
-                Section("Licences") {
-                    ForEach(Self.licences) { item in
-                        Link(destination: item.url) {
-                            LabeledContent(item.name, value: item.licence)
-                        }
-                    }
+            } wide: { _ in
+                // Installing on the left, everything else beside it, so a wide
+                // sheet is not one long column.
+                TwoForms {
+                    InstallSetupSections()
+                } trailing: {
+                    otherSections
                 }
-            }
-            #if DEBUG
-            // ScreenshotDriver: EIDER_SETTINGS_SCROLL=about shows the About section without a swipe.
-            .task {
-                guard ProcessInfo.processInfo.environment["EIDER_SETTINGS_SCROLL"] == "about" else { return }
-                try? await Task.sleep(for: .milliseconds(600))
-                proxy.scrollTo("about", anchor: .top)
-            }
-            #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

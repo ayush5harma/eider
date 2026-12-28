@@ -27,102 +27,17 @@ struct InstallSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 12) {
-                        AppIcon(url: ipa.iconURL, sourceURL: ipa.origin?.sourceURL, side: 56, name: ipa.name)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ipa.name).font(.headline)
-                            Text([ipa.version, Format.size(ipa.size)].compactMap { $0 }.joined(separator: " \u{00B7} "))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            if let bundle = ipa.bundleID { Text(bundle).font(.caption).foregroundStyle(.tertiary) }
-                        }
-                    }
+            AdaptivePane {
+                Form {
+                    appSections
+                    optionSections
                 }
-
-                Section {
-                    if model.certificates.isEmpty {
-                        Button("Add a Certificate", systemImage: "plus.circle") { addingCertificate = true }
-                            .accessibilityIdentifier("install.addCertificate")
-                    } else {
-                        Picker("Certificate", selection: $certificateID) {
-                            ForEach(model.certificates) { certificate in
-                                Text(certificate.title).tag(UUID?.some(certificate.id))
-                            }
-                        }
-                        .accessibilityIdentifier("install.certificate")
-                        if let certificate = selectedCertificate {
-                            LabeledContent("Profile", value: certificate.profile.name)
-                            LabeledContent("Expires") {
-                                Text(Format.date(certificate.expires))
-                                    .foregroundStyle(certificate.expires(within: MobileModel.expiryWarning) ? .red : .secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Certificate")
-                } footer: {
-                    if model.certificates.isEmpty {
-                        Text("Eider signs apps with your own certificate: a .p12, its password and a provisioning profile.")
-                    }
-                }
-
-                Section {
-                    LabeledContent("Name") {
-                        TextField(ipa.name, text: $displayName)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier("install.displayName")
-                    }
-                    LabeledContent("Bundle ID") {
-                        TextField(request.replacing?.bundleID ?? ipa.bundleID ?? "Keep the app's own", text: $bundleID)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityIdentifier("install.bundleID")
-                    }
-                    LabeledContent("Version") {
-                        TextField(ipa.version ?? "Keep", text: $version)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numbersAndPunctuation)
-                            .accessibilityIdentifier("install.version")
-                    }
-                } header: {
-                    Text("This App")
-                } footer: {
-                    if ipa.bundleID != nil {
-                        Text("Remembered for this app's next install.")
-                    }
-                }
-                .disabled(job.isRunning)
-
-                Section("Signing Options") {
-                    SigningSectionRows(preferences: $preferences, profile: selectedCertificate?.profile)
-                }
-                .disabled(job.isRunning)
-
-                Section("Progress") {
-                    StepList(job: job)
-                    if let fraction = job.installFraction, job.installed == nil {
-                        ProgressView(value: fraction)
-                            .accessibilityLabel("\(job.installProgressLabel), \(Int(fraction * 100)) percent")
-                            .accessibilityIdentifier("installProgress")
-                    }
-                    if let detail = job.installDetail {
-                        Label(detail, systemImage: job.installed == nil ? "info.circle" : "checkmark.circle.fill")
-                            .font(.callout)
-                            .foregroundStyle(job.installed == nil ? Color.secondary : Color.green)
-                            .accessibilityIdentifier("installDetail")
-                    }
-                    ForEach(job.signingNotes, id: \.self) { note in
-                        Label(note, systemImage: "exclamationmark.triangle")
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                            .accessibilityIdentifier("installSigningNote")
-                    }
-                    if let message = validationMessage ?? job.failure {
-                        Text(message).font(.callout).foregroundStyle(.red)
-                            .accessibilityIdentifier("installFailure")
-                    }
+            } wide: { _ in
+                // What is being installed on the left, how on the right.
+                TwoForms {
+                    appSections
+                } trailing: {
+                    optionSections
                 }
             }
             .navigationTitle("Install")
@@ -161,6 +76,107 @@ struct InstallSheet: View {
             .onAppear(perform: load)
             .onChange(of: model.certificates) {
                 if selectedCertificate == nil { certificateID = model.preferredCertificate(preferences)?.id }
+            }
+        }
+    }
+
+    @ViewBuilder private var appSections: some View {
+        Section {
+            HStack(spacing: 12) {
+                AppIcon(url: ipa.iconURL, sourceURL: ipa.origin?.sourceURL, side: 56, name: ipa.name)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ipa.name).font(.headline)
+                    Text([ipa.version, Format.size(ipa.size)].compactMap { $0 }.joined(separator: " \u{00B7} "))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let bundle = ipa.bundleID { Text(bundle).font(.caption).foregroundStyle(.tertiary) }
+                }
+            }
+        }
+
+        Section {
+            if model.certificates.isEmpty {
+                Button("Add a Certificate", systemImage: "plus.circle") { addingCertificate = true }
+                    .accessibilityIdentifier("install.addCertificate")
+            } else {
+                Picker("Certificate", selection: $certificateID) {
+                    ForEach(model.certificates) { certificate in
+                        Text(certificate.title).tag(UUID?.some(certificate.id))
+                    }
+                }
+                .accessibilityIdentifier("install.certificate")
+                if let certificate = selectedCertificate {
+                    LabeledContent("Profile", value: certificate.profile.name)
+                    LabeledContent("Expires") {
+                        Text(Format.date(certificate.expires))
+                            .foregroundStyle(certificate.expires(within: MobileModel.expiryWarning) ? .red : .secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Certificate")
+        } footer: {
+            if model.certificates.isEmpty {
+                Text("Eider signs apps with your own certificate: a .p12, its password and a provisioning profile.")
+            }
+        }
+
+        Section {
+            LabeledContent("Name") {
+                TextField(ipa.name, text: $displayName)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("install.displayName")
+            }
+            LabeledContent("Bundle ID") {
+                TextField(request.replacing?.bundleID ?? ipa.bundleID ?? "Keep the app's own", text: $bundleID)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("install.bundleID")
+            }
+            LabeledContent("Version") {
+                TextField(ipa.version ?? "Keep", text: $version)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(.numbersAndPunctuation)
+                    .accessibilityIdentifier("install.version")
+            }
+        } header: {
+            Text("This App")
+        } footer: {
+            if ipa.bundleID != nil {
+                Text("Remembered for this app's next install.")
+            }
+        }
+        .disabled(job.isRunning)
+    }
+
+    @ViewBuilder private var optionSections: some View {
+        Section("Signing Options") {
+            SigningSectionRows(preferences: $preferences, profile: selectedCertificate?.profile)
+        }
+        .disabled(job.isRunning)
+
+        Section("Progress") {
+            StepList(job: job)
+            if let fraction = job.installFraction, job.installed == nil {
+                ProgressView(value: fraction)
+                    .accessibilityLabel("\(job.installProgressLabel), \(Int(fraction * 100)) percent")
+                    .accessibilityIdentifier("installProgress")
+            }
+            if let detail = job.installDetail {
+                Label(detail, systemImage: job.installed == nil ? "info.circle" : "checkmark.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(job.installed == nil ? Color.secondary : Color.green)
+                    .accessibilityIdentifier("installDetail")
+            }
+            ForEach(job.signingNotes, id: \.self) { note in
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("installSigningNote")
+            }
+            if let message = validationMessage ?? job.failure {
+                Text(message).font(.callout).foregroundStyle(.red)
+                    .accessibilityIdentifier("installFailure")
             }
         }
     }
