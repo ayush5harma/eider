@@ -80,8 +80,7 @@ struct LibraryView: View {
                         Button {
                             model.installRequest = InstallRequest(ipa: ipa)
                         } label: {
-                            // Three cards across leave no room for the date on one line.
-                            IPARow(ipa: ipa, detailLines: 2).card()
+                            IPARow(ipa: ipa, datedLine: true).card()
                         }
                         .buttonStyle(.plain)
                         .hoverEffect(.highlight)
@@ -178,19 +177,33 @@ private struct InstalledRow: View {
 
 private struct IPARow: View {
     let ipa: LibraryIPA
-    var detailLines = 1
+    /// A card gives the date a line of its own: three across have no room for it
+    /// after the size, and it broke after the month. Its cards then stand as
+    /// tall as the installed ones.
+    var datedLine = false
 
     var body: some View {
         HStack(spacing: 12) {
             AppIcon(url: ipa.iconURL, sourceURL: ipa.origin?.sourceURL, side: 48, name: ipa.name)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ipa.name).font(.headline).lineLimit(1)
-                Text([ipa.version, Format.size(ipa.size), "Added \(Format.date(ipa.addedAt))"].compactMap { $0 }.joined(separator: " \u{00B7} "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(detailLines)
+                if datedLine {
+                    detail([ipa.version, Format.size(ipa.size)])
+                    detail([added])
+                } else {
+                    detail([ipa.version, Format.size(ipa.size), added])
+                }
             }
             Spacer()
             // Install is what a tap does; the label says so rather than a bare glyph.
             Text("Install").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
         }
+    }
+
+    private var added: String { "Added \(Format.date(ipa.addedAt))" }
+
+    private func detail(_ parts: [String?]) -> some View {
+        Text(parts.compactMap { $0 }.joined(separator: " \u{00B7} "))
+            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
 }
