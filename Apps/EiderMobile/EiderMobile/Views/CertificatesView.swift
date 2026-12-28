@@ -199,15 +199,20 @@ private struct CertificateDetailView: View {
             } wide: { _ in
                 WidePage {
                     HStack(alignment: .top, spacing: 16) {
+                        // Each card as tall as what is in it: the shorter column's
+                        // buttons grew into an empty box, and a long certificate
+                        // name was cut off instead of wrapping.
                         VStack(alignment: .leading, spacing: 20) {
                             PageSection(title: "Certificate") {
                                 VStack(alignment: .leading, spacing: 12) { certificateRows(certificate) }.card()
                             }
                             VStack(alignment: .leading, spacing: 12) { actions(certificate) }.card()
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         PageSection(title: "Provisioning Profile") {
                             VStack(alignment: .leading, spacing: 12) { profileRows(certificate) }.card()
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
