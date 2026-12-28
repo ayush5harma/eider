@@ -30,7 +30,7 @@ final class LocalNetworkTests: XCTestCase {
             loopback,
             Address(interface: "pdp_ip0", bytes: [192, 0, 0, 2]),
             Address(interface: "utun0", bytes: [192, 0, 0, 6]),
-            Address(interface: "en2", bytes: [169, 254, 212, 166]),
+            Address(interface: "en2", bytes: [169, 254, 10, 20]),
             Address(interface: "utun11", bytes: [192, 0, 0, 6]),
             Address(interface: "utun8", bytes: [10, 7, 1, 1]),
         ]
