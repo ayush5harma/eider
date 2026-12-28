@@ -27,7 +27,7 @@ description: Eider on iPhone and iPad: sources and browsing, a Certificates sect
   <li><strong>Library.</strong> IPAs you downloaded or imported (from the Files app, the share sheet or &ldquo;Open in&rdquo;), and the apps Eider signed and installed, each with its origin entry so Updates can follow it.</li>
   <li><strong>Updates.</strong> The origin entry first, then the same bundle id across sources only when that id has a single name. A tab badge, as on the Mac.</li>
   <li><strong>Wide screens</strong> (0.2.2 and later, as on an iPad). Library, Updates, Sources and Certificates show cards in as many columns as fit; app, source and certificate pages, Settings and the Install sheet use two columns. Cards do not swipe: touch and hold one for its actions.</li>
-  <li><strong>Certificates</strong>, <strong>signing options</strong>, <strong>install on this device</strong> and a <a href="#setup-file">setup file</a>, below.</li>
+  <li><strong>Certificates</strong>, <strong>signing options</strong>, <strong>install on this device</strong> and a <a href="#setup-file">setup file</a> (since 0.2.3), below.</li>
 </ul>
 
 <h2 id="certificates">Certificates</h2>
@@ -208,14 +208,15 @@ HTTPServer(("127.0.0.1", 8080), Handler).serve_forever()</code></pre>
   <li><strong>You add it.</strong> Eider ships with no sources and does not add this one by itself. A card at the top of Sources offers it (Add Source, or Not Now), and so do Settings &gt; About and the empty Updates tab.</li>
   <li><strong>Then it is an ordinary update.</strong> When the source lists a newer version, Eider appears in Updates with the others. Update signs the new IPA with your certificate, under the bundle id your copy already runs under, and installs it over the running app. Update All does Eider last.</li>
   <li><strong>Go to the Home Screen.</strong> With a manifest server, iOS downloads the update while Eider is open, then waits until you leave the app before installing it. With pairing, Eider closes while the new version installs. Either way, open Eider again when its icon is ready.</li>
-  <li><strong>From 0.2.2 or earlier.</strong> Those versions serve an install only from a Wi-Fi or other private address, so update over Wi-Fi with Local Network on.</li>
+  <li><strong>From 0.2.2 or earlier.</strong> Those versions serve an install only from a Wi-Fi or other private address, so do that one update over Wi-Fi with Local Network on, then go to the Home Screen. From 0.2.3, installs do not need Wi-Fi.</li>
   <li><strong>Only its own source counts.</strong> Another source listing the same bundle id never produces an update for Eider itself.</li>
 </ul>
 <p>The update check is covered by unit tests and a simulator run against a stand-in source. Installing Eider over itself was run on one iPhone on 2026-12-29, with a build made from source and imported as an IPA; the Update button's download from the published source has not been run there.</p>
 
 <h2 id="setup-file">Setup file</h2>
-<p>In releases after 0.2.2, a Mac that set the iPhone up can hand Eider one file, <code>EiderSetup.json</code>, by copying it into Eider's Documents folder. It can carry sources, certificates with their passwords, a pairing file, and the origins of apps the Mac installed, so that Updates follows them. Eider looks for it at launch and each time it comes to the front, reads it, deletes it before acting on it, writes <code>EiderSetup.result.json</code> beside it and says what arrived. The format is in <a href="{{repo}}/blob/main/docs/IOS.md#setup-file">docs/IOS.md</a>.</p>
+<p>Since 0.2.3, a Mac that set the iPhone up can hand Eider one file, <code>EiderSetup.json</code>, by copying it into Eider's Documents folder. It can carry sources, certificates with their passwords, a pairing file, and the origins of apps the Mac installed, so that Updates follows them. Eider looks for it at launch and each time it comes to the front, reads it, deletes it before acting on it, writes <code>EiderSetup.result.json</code> beside it and says what arrived. The format is in <a href="{{repo}}/blob/main/docs/IOS.md#setup-file">docs/IOS.md</a>.</p>
 <p>The file holds private keys and passwords. Whoever can write into Eider's Documents (a paired computer, or a person through the Files app) can add sources, a certificate and a pairing file without being asked.</p>
+<p>The setup file has run only in the automated tests, not on a real iPhone or iPad.</p>
 
 <h2 id="architecture">How it is built</h2>
 <table>

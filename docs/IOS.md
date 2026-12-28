@@ -18,7 +18,7 @@ The Mac app's sources, browsing, versions, downloads, library and updates, on iP
   - One certificate is the default.
 - **Signing options.** The installer options Feather offers, including library injection and an app-group redirect, remembered between installs. See "Signing options" below.
 - **Install on this device.** See "Installing" below.
-- **Setup file.** A Mac that set the iPhone up can hand Eider its sources, certificate, pairing file and the origins of the apps it installed. See "Setup file" below.
+- **Setup file** (since 0.2.3; not yet run on a real device). A Mac that set the iPhone up can hand Eider its sources, certificate, pairing file and the origins of the apps it installed. See "Setup file" below.
 - **Wide screens** (0.2.2 and later, as on an iPad). Library, Updates, Sources and Certificates show cards in as many columns as fit; app, source and certificate pages, Settings and the Install sheet use two columns. A card does not swipe: its actions are in the touch-and-hold menu. On iOS 18 and later the five sections are in a sidebar on iPad and a tab bar on iPhone.
 
 Out of scope: Mac-only engine features (Catalyst conversion, the Mac shims, Interface Size, diagnostics of launched apps).
@@ -308,7 +308,7 @@ For Updates to follow an origin, `version` is the installed `CFBundleShortVersio
 - Nothing from it is logged, and the result holds no secret.
 - Whoever can write into Eider's Documents (a paired computer, or the person through the Files app) can add sources, a certificate and a pairing file without being asked. Eider takes it as the owner's own doing. An `eider://` link does not reach this path, and a file opened into Eider from another app lands in `Documents/Inbox`, which is not looked at.
 
-The Mac should copy the file while Eider is not running, or under another name followed by a rename, so that Eider cannot take a half-written one; then launch Eider. The parts are tested on the Mac (`swift test --filter SetupImportTests`).
+The Mac should copy the file while Eider is not running, or under another name followed by a rename, so that Eider cannot take a half-written one; then launch Eider. The setup file is in releases since 0.2.3. It has run only in the automated tests (`swift test --filter SetupImportTests`), not on a real iPhone or iPad.
 
 ## Updating Eider itself
 
