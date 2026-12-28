@@ -68,6 +68,14 @@ struct InstallSheet: View {
                     .accessibilityIdentifier("installButton")
                     .padding(.horizontal)
                     .padding(.vertical, 8)
+                } else if job.waitsForHomeScreen {
+                    // In the bar because Progress is below the fold, and Done alone leaves the
+                    // person in Eider with the update waiting.
+                    Label("Go to the Home Screen: iOS updates Eider only after you leave it.", systemImage: "house")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .accessibilityIdentifier("install.goHome")
                 }
             }
             .interactiveDismissDisabled(job.isRunning)
