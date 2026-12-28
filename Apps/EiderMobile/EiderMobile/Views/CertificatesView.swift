@@ -17,34 +17,13 @@ struct CertificatesView: View {
                             .primaryActionStyle()
                     }
                 } else {
-                    List {
-                        Section {
-                            ForEach(model.certificates) { certificate in
-                                NavigationLink(value: certificate.id) {
-                                    CertificateRow(
-                                        certificate: certificate,
-                                        isDefault: certificate.id == model.defaultCertificate?.id,
-                                        revocation: model.revocation[certificate.id] ?? .unknown)
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button("Remove", role: .destructive) { Task { await model.removeCertificate(certificate) } }
-                                }
-                                .swipeActions(edge: .leading) {
-                                    Button("Default") { Task { await model.makeDefault(certificate) } }
-                                        .tint(.blue)
-                                }
-                                .contextMenu {
-                                    Button("Make Default", systemImage: "star") { Task { await model.makeDefault(certificate) } }
-                                    Button("Remove", systemImage: "trash", role: .destructive) { Task { await model.removeCertificate(certificate) } }
-                                }
-                            }
-                        } footer: {
-                            Text("Installs sign with the default certificate unless you pick another. Passwords are kept in the Keychain on this device only.")
-                        }
+                    AdaptivePane {
+                        list.readableScrollContent()
+                    } wide: { width in
+                        grid(width: width)
                     }
                 }
             }
-            .readableScrollContent()
             .navigationTitle("Certificates")
             .navigationDestination(for: UUID.self) { id in
                 CertificateDetailView(id: id)
@@ -57,6 +36,89 @@ struct CertificatesView: View {
             }
             .sheet(isPresented: $model.addingCertificate) { AddCertificateView() }
         }
+    }
+}
+
+extension CertificatesView {
+    private static let footer = "Installs sign with the default certificate unless you pick another. Passwords are kept in the Keychain on this device only."
+
+    private var list: some View {
+        List {
+            Section {
+                ForEach(model.certificates) { certificate in
+                    NavigationLink(value: certificate.id) {
+                        row(certificate)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button("Remove", role: .destructive) { Task { await model.removeCertificate(certificate) } }
+                    }
+                    .swipeActions(edge: .leading) {
+                        Button("Default") { Task { await model.makeDefault(certificate) } }
+                            .tint(.blue)
+                    }
+                    .contextMenu { menu(certificate) }
+                }
+            } footer: {
+                Text(Self.footer)
+            }
+        }
+    }
+
+    /// A card per certificate with the facts a list row leaves to the detail page.
+    private func grid(width: CGFloat) -> some View {
+        WidePage {
+            PageSection(footer: Self.footer) {
+                CardGrid(width: width, items: model.certificates.count, minimum: 420) {
+                    ForEach(model.certificates) { certificate in
+                        NavigationLink(value: certificate.id) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack {
+                                    row(certificate)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Divider()
+                                facts(certificate)
+                            }
+                            .card()
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                        .contextMenu { menu(certificate) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func facts(_ certificate: CertificateRecord) -> some View {
+        let profile = certificate.profile
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16, alignment: .top)],
+                         alignment: .leading, spacing: 10) {
+            Fact(title: "App ID") { Text(profile.appIDPattern).lineLimit(1).truncationMode(.middle) }
+            Fact(title: "Devices") {
+                Text(profile.provisionsAllDevices ? "All devices" : profile.provisionedDevices.count.formatted())
+            }
+            Fact(title: "Entitlements") { Text(profile.entitlementKeys.count.formatted()) }
+            Fact(title: "Certificate Expires") { Text(Format.date(certificate.certificateExpires)) }
+            Fact(title: "Profile Expires") {
+                Text(Format.date(profile.expires))
+                    .foregroundStyle(profile.expires.timeIntervalSinceNow < MobileModel.expiryWarning ? .red : .primary)
+            }
+        }
+    }
+
+    private func row(_ certificate: CertificateRecord) -> CertificateRow {
+        CertificateRow(
+            certificate: certificate,
+            isDefault: certificate.id == model.defaultCertificate?.id,
+            revocation: model.revocation[certificate.id] ?? .unknown)
+    }
+
+    @ViewBuilder private func menu(_ certificate: CertificateRecord) -> some View {
+        Button("Make Default", systemImage: "star") { Task { await model.makeDefault(certificate) } }
+        Button("Remove", systemImage: "trash", role: .destructive) { Task { await model.removeCertificate(certificate) } }
     }
 }
 
@@ -128,37 +190,30 @@ private struct CertificateDetailView: View {
 
     var body: some View {
         if let certificate = model.certificates.first(where: { $0.id == id }) {
-            let profile = certificate.profile
-            List {
-                Section("Certificate") {
-                    LabeledContent("Name", value: certificate.commonName)
-                    if let nickname = certificate.nickname { LabeledContent("Nickname", value: nickname) }
-                    LabeledContent("Status") { RevocationPill(state: model.revocation[id] ?? .unknown) }
-                    switch model.revocation[id] {
-                    case .unavailable(let reason)?:
-                        Text(reason).font(.footnote).foregroundStyle(.secondary)
-                    case .revoked(let date?)?:
-                        Text("Revoked \(Format.date(date)). Apps signed with it will not open.").font(.footnote).foregroundStyle(.red)
-                    default:
-                        EmptyView()
-                    }
-                    LabeledContent("Certificate Expires", value: Format.date(certificate.certificateExpires))
+            AdaptivePane {
+                List {
+                    Section("Certificate") { certificateRows(certificate) }
+                    Section("Provisioning Profile") { profileRows(certificate) }
+                    Section { actions(certificate) }
                 }
-                Section("Provisioning Profile") {
-                    LabeledContent("Name", value: profile.name)
-                    LabeledContent("Type", value: profile.kind.label)
-                    LabeledContent("Team", value: "\(profile.teamName) (\(profile.teamID))")
-                    LabeledContent("App ID", value: profile.appIDPattern)
-                    LabeledContent("Expires") { ExpiryText(certificate: certificate) }
-                    LabeledContent("Devices", value: profile.provisionsAllDevices ? "All devices" : "\(profile.provisionedDevices.count)")
-                    LabeledContent("Entitlements", value: "\(profile.entitlementKeys.count)")
-                    LabeledContent("UUID") { Text(profile.uuid).font(.caption.monospaced()).textSelection(.enabled) }
-                }
-                Section {
-                    if certificate.id != model.defaultCertificate?.id {
-                        Button("Make Default") { Task { await model.makeDefault(certificate) } }
+            } wide: { _ in
+                WidePage {
+                    HStack(alignment: .top, spacing: 16) {
+                        // Each card as tall as what is in it: the shorter column's
+                        // buttons grew into an empty box, and a long certificate
+                        // name was cut off instead of wrapping.
+                        VStack(alignment: .leading, spacing: 20) {
+                            PageSection(title: "Certificate") {
+                                VStack(alignment: .leading, spacing: 12) { certificateRows(certificate) }.card()
+                            }
+                            VStack(alignment: .leading, spacing: 12) { actions(certificate) }.card()
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        PageSection(title: "Provisioning Profile") {
+                            VStack(alignment: .leading, spacing: 12) { profileRows(certificate) }.card()
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button("Remove Certificate", role: .destructive) { Task { await model.removeCertificate(certificate) } }
                 }
             }
             .navigationTitle(certificate.title)
@@ -166,5 +221,39 @@ private struct CertificateDetailView: View {
         } else {
             ContentUnavailableView("Certificate Removed", systemImage: "checkmark.seal")
         }
+    }
+
+    @ViewBuilder private func certificateRows(_ certificate: CertificateRecord) -> some View {
+        LabeledContent("Name", value: certificate.commonName)
+        if let nickname = certificate.nickname { LabeledContent("Nickname", value: nickname) }
+        LabeledContent("Status") { RevocationPill(state: model.revocation[id] ?? .unknown) }
+        switch model.revocation[id] {
+        case .unavailable(let reason)?:
+            Text(reason).font(.footnote).foregroundStyle(.secondary)
+        case .revoked(let date?)?:
+            Text("Revoked \(Format.date(date)). Apps signed with it will not open.").font(.footnote).foregroundStyle(.red)
+        default:
+            EmptyView()
+        }
+        LabeledContent("Certificate Expires", value: Format.date(certificate.certificateExpires))
+    }
+
+    @ViewBuilder private func profileRows(_ certificate: CertificateRecord) -> some View {
+        let profile = certificate.profile
+        LabeledContent("Name", value: profile.name)
+        LabeledContent("Type", value: profile.kind.label)
+        LabeledContent("Team", value: "\(profile.teamName) (\(profile.teamID))")
+        LabeledContent("App ID", value: profile.appIDPattern)
+        LabeledContent("Expires") { ExpiryText(certificate: certificate) }
+        LabeledContent("Devices", value: profile.provisionsAllDevices ? "All devices" : "\(profile.provisionedDevices.count)")
+        LabeledContent("Entitlements", value: "\(profile.entitlementKeys.count)")
+        LabeledContent("UUID") { Text(profile.uuid).font(.caption.monospaced()).textSelection(.enabled) }
+    }
+
+    @ViewBuilder private func actions(_ certificate: CertificateRecord) -> some View {
+        if certificate.id != model.defaultCertificate?.id {
+            Button("Make Default") { Task { await model.makeDefault(certificate) } }
+        }
+        Button("Remove Certificate", role: .destructive) { Task { await model.removeCertificate(certificate) } }
     }
 }

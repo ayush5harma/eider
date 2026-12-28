@@ -10,6 +10,7 @@ struct AppRoute: Hashable {
 struct BrowseView: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -56,7 +57,7 @@ struct BrowseView: View {
             .navigationDestination(for: AppRoute.self) { route in
                 AppDetailView(entryID: route.id)
             }
-            .searchable(text: $model.filter.text, prompt: "Apps, developers, bundle ids")
+            .searchable(text: $model.filter.text, prompt: searchPrompt)
             .searchFocus($searchFocused)
             // A task, not onChange: Command-F from another tab sets the request
             // before this page exists, and a task also runs when the page appears.
@@ -88,13 +89,18 @@ struct BrowseView: View {
 }
 
 extension BrowseView {
+    /// On a wide window the field sits in the toolbar at 240 points and cut
+    /// the long prompt off at "bun...".
+    private var searchPrompt: LocalizedStringKey {
+        sizeClass == .regular && verticalSizeClass == .regular ? "Apps and Developers" : "Apps, developers, bundle ids"
+    }
+
     /// A regular-width window (iPad full screen or a wide split) lays the
     /// results out in columns as the iPad App Store's charts do, instead of one
     /// row stretched across 1,000 points. LazyVGrid makes only the rows on screen.
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 28, alignment: .top)],
-                      alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: AppCell.columns, alignment: .leading, spacing: 0) {
                 Section {
                     ForEach(model.browseResults) { entry in
                         NavigationLink(value: AppRoute(id: entry.id)) {
@@ -110,7 +116,8 @@ extension BrowseView {
                         .padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 24)
+            // An iPhone on its side is also regular width; it keeps its margin.
+            .padding(.horizontal, verticalSizeClass == .compact ? 24 : Layout.pageMargin)
             .padding(.bottom, 24)
         }
     }
@@ -118,12 +125,16 @@ extension BrowseView {
 
 /// A grid cell: the list row with the chart's hairline under it and a pointer
 /// highlight, so the whole cell reads as one target.
-private struct AppCell: View {
+struct AppCell: View {
+    static let columns = [GridItem(.adaptive(minimum: 320), spacing: 28, alignment: .top)]
+
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let entry: SourcedApp
 
     var body: some View {
         VStack(spacing: 0) {
-            AppRow(entry: entry)
+            // Two lines where there is height for them: one cut most descriptions off.
+            AppRow(entry: entry, subtitleLines: verticalSizeClass == .compact ? 1 : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 10)
             Divider().padding(.leading, 64)
@@ -139,6 +150,7 @@ private struct AppCell: View {
 struct AppRow: View {
     @Environment(MobileModel.self) private var model
     let entry: SourcedApp
+    var subtitleLines = 1
 
     var body: some View {
         HStack(spacing: 12) {
@@ -146,7 +158,8 @@ struct AppRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.app.name).font(.headline).lineLimit(1)
                 Text(entry.app.subtitle ?? entry.app.developerName ?? entry.source.name)
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .lineLimit(subtitleLines, reservesSpace: subtitleLines > 1)
                 HStack(spacing: 6) {
                     if let latest = entry.app.latest {
                         Text(detail(latest)).font(.caption).foregroundStyle(.tertiary).lineLimit(1)

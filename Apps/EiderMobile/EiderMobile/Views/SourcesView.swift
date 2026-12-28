@@ -11,45 +11,10 @@ struct SourcesView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            List {
-                if let progress = model.importProgress {
-                    Section {
-                        ProgressView("Importing \(progress.done) of \(progress.total)...",
-                                     value: Double(progress.done), total: Double(max(progress.total, 1)))
-                    }
-                }
-
-                if model.showsSelfSourceCard {
-                    Section { SelfSourceCard() }
-                }
-
-                if !model.sources.isEmpty {
-                    Section {
-                        ForEach(model.sources) { source in
-                            NavigationLink(value: source.url) {
-                                SourceRow(source: source, failure: model.refreshFailures[source.url])
-                            }
-                            .swipeActions {
-                                Button("Remove", role: .destructive) {
-                                    Task { await model.removeSource(source) }
-                                }
-                            }
-                            .contextMenu {
-                                Button("Copy Address", systemImage: "doc.on.doc") {
-                                    UIPasteboard.general.string = source.url.absoluteString
-                                }
-                                Button("Remove", systemImage: "trash", role: .destructive) {
-                                    Task { await model.removeSource(source) }
-                                }
-                            }
-                        }
-                    } header: {
-                        // The refresh spinner is the toolbar's; the header counts, as Feather's does.
-                        Text(countText(model.sources.count, "Source", "Sources"))
-                    } footer: {
-                        Text("AltStore and PlayCover sources. Pull to refresh; Eider also fetches sources older than six hours when it opens; a source that fails keeps its last copy.")
-                    }
-                }
+            AdaptivePane {
+                list.readableScrollContent()
+            } wide: { width in
+                grid(width: width)
             }
             .overlay {
                 if model.sources.isEmpty && model.importProgress == nil {
@@ -60,7 +25,6 @@ struct SourcesView: View {
                     }
                 }
             }
-            .readableScrollContent()
             .navigationTitle("Sources")
             .navigationDestination(for: URL.self) { url in
                 SourceDetailView(sourceURL: url)
@@ -120,6 +84,110 @@ struct SourcesView: View {
     }
 }
 
+extension SourcesView {
+    private static let footer = "AltStore and PlayCover sources. Pull to refresh; Eider also fetches sources older than six hours when it opens; a source that fails keeps its last copy."
+
+    // The refresh spinner is the toolbar's; the header counts, as Feather's does.
+    private var header: String { countText(model.sources.count, "Source", "Sources") }
+
+    private var list: some View {
+        List {
+            if let progress = model.importProgress {
+                Section {
+                    importProgress(progress)
+                }
+            }
+
+            if model.showsSelfSourceCard {
+                Section { SelfSourceCard() }
+            }
+
+            if !model.sources.isEmpty {
+                Section {
+                    ForEach(model.sources) { source in
+                        NavigationLink(value: source.url) {
+                            SourceRow(source: source, failure: model.refreshFailures[source.url])
+                        }
+                        .swipeActions {
+                            Button("Remove", role: .destructive) {
+                                Task { await model.removeSource(source) }
+                            }
+                        }
+                        .contextMenu { menu(source) }
+                    }
+                } header: {
+                    Text(header)
+                } footer: {
+                    Text(Self.footer)
+                }
+            }
+        }
+    }
+
+    /// Sources as cards side by side, each with what the source says about
+    /// itself, which a list row has no room for.
+    private func grid(width: CGFloat) -> some View {
+        WidePage {
+            if let progress = model.importProgress {
+                importProgress(progress).card()
+            }
+            if model.showsSelfSourceCard {
+                SelfSourceCard().card()
+            }
+            if !model.sources.isEmpty {
+                PageSection(title: header, footer: Self.footer) {
+                    CardGrid(width: width, items: model.sources.count) {
+                        ForEach(model.sources) { source in
+                            NavigationLink(value: source.url) {
+                                SourceCard(source: source, failure: model.refreshFailures[source.url])
+                            }
+                            .buttonStyle(.plain)
+                            .hoverEffect(.highlight)
+                            .contextMenu { menu(source) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func importProgress(_ progress: (done: Int, total: Int)) -> some View {
+        ProgressView("Importing \(progress.done) of \(progress.total)...",
+                     value: Double(progress.done), total: Double(max(progress.total, 1)))
+    }
+
+    @ViewBuilder private func menu(_ source: CatalogSource) -> some View {
+        Button("Copy Address", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = source.url.absoluteString
+        }
+        Button("Remove", systemImage: "trash", role: .destructive) {
+            Task { await model.removeSource(source) }
+        }
+    }
+}
+
+private struct SourceCard: View {
+    let source: CatalogSource
+    let failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SourceRow(source: source, failure: failure)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            if let text = source.subtitle ?? source.description.map(DisplayText.sanitizedProse), !text.isEmpty {
+                Text(text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    .multilineTextAlignment(.leading)
+            }
+            Text(source.url.absoluteString).font(.caption).foregroundStyle(.tertiary)
+                .lineLimit(1).truncationMode(.middle)
+        }
+        .card()
+    }
+}
+
 /// Offers Eider's own source, like Feather offers its repository. Both buttons
 /// are the person's choice: nothing is added until Add Source is tapped, and
 /// Not Now is remembered so the card does not come back.
@@ -156,7 +224,12 @@ private struct SelfSourceCard: View {
 /// reach however long the list gets: field, Paste and Add merge as one cluster.
 private struct AddSourceBar: View {
     @Environment(MobileModel.self) private var model
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @FocusState private var fieldFocused: Bool
+    @State private var barWidth: CGFloat = 0
+
+    /// The same test the page above uses, so the bar lines up with its cards.
+    private var isWide: Bool { verticalSizeClass != .compact && barWidth >= Layout.wideWidth }
 
     var body: some View {
         @Bindable var model = model
@@ -198,10 +271,10 @@ private struct AddSourceBar: View {
             }
         }
         .glassCluster()
-        .padding(.horizontal)
+        .padding(.horizontal, isWide ? Layout.pageMargin : nil)
         .padding(.vertical, 8)
-        // A field across a whole iPad reads as a banner, not an input.
-        .readableWidth(560)
+        .readableWidth(isWide ? .infinity : 560)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
     }
 }
 
@@ -267,44 +340,25 @@ private struct SourceDetailView: View {
 
     var body: some View {
         if let source = model.sources.first(where: { $0.url == sourceURL }) {
-            List {
-                Section {
-                    HStack(spacing: 14) {
-                        AppIcon(url: source.iconURL, sourceURL: source.url, side: 64, name: source.name)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(source.name).font(.title2.bold())
-                            if let subtitle = source.subtitle { Text(subtitle).foregroundStyle(.secondary) }
-                        }
+            AdaptivePane {
+                List {
+                    Section { about(source) }
+                    if !source.warnings.isEmpty {
+                        Section("Warnings") { lines(source.warnings) }
                     }
-                    if let description = source.description, !description.isEmpty {
-                        Text(DisplayText.sanitizedProse(description)).font(.callout).foregroundStyle(.secondary)
+                    if !source.notes.isEmpty {
+                        Section("Notes") { lines(source.notes) }
                     }
-                    LabeledContent("Address") {
-                        Text(source.url.absoluteString).textSelection(.enabled).lineLimit(2)
-                    }
-                    LabeledContent("Refreshed", value: source.fetchedAt.formatted(date: .abbreviated, time: .shortened))
-                }
-                if !source.warnings.isEmpty {
-                    Section("Warnings") {
-                        ForEach(Array(source.warnings.enumerated()), id: \.offset) { _, warning in
-                            Text(warning).font(.caption).foregroundStyle(.secondary)
+                    Section(countText(MobileModel.appCount(of: source), "App", "Apps")) {
+                        ForEach(SourcedApp.entries(of: source)) { entry in
+                            NavigationLink(value: AppRoute(id: entry.id)) {
+                                AppRow(entry: entry)
+                            }
                         }
                     }
                 }
-                if !source.notes.isEmpty {
-                    Section("Notes") {
-                        ForEach(Array(source.notes.enumerated()), id: \.offset) { _, note in
-                            Text(note).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section(countText(MobileModel.appCount(of: source), "App", "Apps")) {
-                    ForEach(SourcedApp.entries(of: source)) { entry in
-                        NavigationLink(value: AppRoute(id: entry.id)) {
-                            AppRow(entry: entry)
-                        }
-                    }
-                }
+            } wide: { _ in
+                wide(source)
             }
             .navigationTitle(source.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -313,6 +367,62 @@ private struct SourceDetailView: View {
             }
         } else {
             ContentUnavailableView("Source Removed", systemImage: "tray")
+        }
+    }
+
+    /// What the source says about itself across the page, then its apps in the
+    /// same columns as Browse. Lazy: a source can list thousands.
+    private func wide(_ source: CatalogSource) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) { about(source) }.card()
+                if !source.warnings.isEmpty {
+                    PageSection(title: "Warnings") {
+                        VStack(alignment: .leading, spacing: 8) { lines(source.warnings) }.card()
+                    }
+                }
+                if !source.notes.isEmpty {
+                    PageSection(title: "Notes") {
+                        VStack(alignment: .leading, spacing: 8) { lines(source.notes) }.card()
+                    }
+                }
+                PageSection(title: countText(MobileModel.appCount(of: source), "App", "Apps")) {
+                    LazyVGrid(columns: AppCell.columns, alignment: .leading, spacing: 0) {
+                        ForEach(SourcedApp.entries(of: source)) { entry in
+                            NavigationLink(value: AppRoute(id: entry.id)) {
+                                AppCell(entry: entry)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, Layout.pageMargin)
+            .padding(.vertical, 12)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    @ViewBuilder private func about(_ source: CatalogSource) -> some View {
+        HStack(spacing: 14) {
+            AppIcon(url: source.iconURL, sourceURL: source.url, side: 64, name: source.name)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(source.name).font(.title2.bold())
+                if let subtitle = source.subtitle { Text(subtitle).foregroundStyle(.secondary) }
+            }
+        }
+        if let description = source.description, !description.isEmpty {
+            Text(DisplayText.sanitizedProse(description)).font(.callout).foregroundStyle(.secondary)
+        }
+        LabeledContent("Address") {
+            Text(source.url.absoluteString).textSelection(.enabled).lineLimit(2)
+        }
+        LabeledContent("Refreshed", value: source.fetchedAt.formatted(date: .abbreviated, time: .shortened))
+    }
+
+    private func lines(_ lines: [String]) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            Text(line).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

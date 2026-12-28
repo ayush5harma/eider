@@ -139,7 +139,7 @@ struct PairingSetupSections: View {
         }
         switch model.pairingReadiness {
         case .ready?: return "Eider can install signed apps through the pairing file."
-        case .vpnOff(let message)?: return "\(message) Turn on LocalDevVPN, then check again."
+        case .vpnOff(let message)?: return "Turn on LocalDevVPN, then check again. (\(message))"
         case .refused(let message)?: return message
         case nil: return "Eider has not checked yet."
         }

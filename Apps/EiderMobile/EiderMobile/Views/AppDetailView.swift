@@ -28,41 +28,83 @@ private struct Detail: View {
     private var latest: CatalogVersion? { UpdateChecker.newestVersion(of: app) ?? app.latest }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                header
-                infoStrip
-                if app.screenshots.contains(where: { !failedScreenshots.contains($0) }) { screenshots }
-                if let description = app.description, !description.isEmpty {
-                    section("About") {
-                        let about = MarkdownNotes(description, maxBlocks: showsFullDescription ? nil : 3,
-                                                  lineLimit: showsFullDescription ? nil : 6)
-                        about
-                        Button(showsFullDescription ? "Less" : "More") { showsFullDescription.toggle() }
-                            .font(.callout.weight(.semibold))
-                    }
+        AdaptivePane {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    header
+                    infoStrip
+                    if hasScreenshots { screenshots }
+                    about
+                    whatsNew
+                    information
+                    versionHistory
                 }
-                if let latest, let notes = latest.notes, !notes.isEmpty {
-                    section("What's New") {
-                        Text("Version \(latest.version)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        let whatsNew = MarkdownNotes(notes, maxBlocks: showsFullNotes ? nil : 8)
-                        whatsNew
-                        if whatsNew.isTruncated || showsFullNotes {
-                            Button(showsFullNotes ? "Less" : "More") { showsFullNotes.toggle() }
-                                .font(.callout.weight(.semibold))
-                        }
-                    }
-                }
-                information
-                versionHistory
+                .padding()
+                .readableWidth()
             }
-            .padding()
-            .readableWidth()
+        } wide: { _ in
+            // The pane's whole width: the facts spread across it, then what
+            // the app says beside what is known about it.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    wideInfoStrip
+                    if hasScreenshots { screenshots }
+                    HStack(alignment: .top, spacing: 32) {
+                        if hasProse {
+                            VStack(alignment: .leading, spacing: 22) {
+                                about
+                                whatsNew
+                            }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
+                        VStack(alignment: .leading, spacing: 22) {
+                            information
+                            versionHistory
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                }
+                .padding(.horizontal, Layout.pageMargin)
+                .padding(.vertical)
+            }
         }
         .navigationTitle(app.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
+        }
+    }
+
+    private var hasScreenshots: Bool { app.screenshots.contains { !failedScreenshots.contains($0) } }
+
+    private var hasProse: Bool {
+        !(app.description ?? "").isEmpty || !(latest?.notes ?? "").isEmpty
+    }
+
+    @ViewBuilder private var about: some View {
+        if let description = app.description, !description.isEmpty {
+            section("About") {
+                let about = MarkdownNotes(description, maxBlocks: showsFullDescription ? nil : 3,
+                                          lineLimit: showsFullDescription ? nil : 6)
+                about
+                Button(showsFullDescription ? "Less" : "More") { showsFullDescription.toggle() }
+                    .font(.callout.weight(.semibold))
+            }
+        }
+    }
+
+    @ViewBuilder private var whatsNew: some View {
+        if let latest, let notes = latest.notes, !notes.isEmpty {
+            section("What's New") {
+                Text("Version \(latest.version)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                let whatsNew = MarkdownNotes(notes, maxBlocks: showsFullNotes ? nil : 8)
+                whatsNew
+                if whatsNew.isTruncated || showsFullNotes {
+                    Button(showsFullNotes ? "Less" : "More") { showsFullNotes.toggle() }
+                        .font(.callout.weight(.semibold))
+                }
+            }
         }
     }
 
@@ -132,24 +174,36 @@ private struct Detail: View {
     private var infoStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                if let latest {
-                    info("Version", latest.version, footer: latest.date.map(Format.date) ?? "Latest")
-                    if let size = latest.size { info("Size", Format.size(size), footer: "Download") }
-                    if let minimum = latest.minOSVersion { info("Requires", "iOS \(minimum)", footer: "or later") }
-                }
-                info("Source", entry.source.name, footer: "\(app.versions.count) versions")
-                if let category = app.category { info("Category", category.capitalized, footer: " ") }
+                infoCells(width: 110)
             }
         }
     }
 
-    private func info(_ title: String, _ value: String, footer: String) -> some View {
+    /// The same facts in equal shares of a wide page, so a long source name is
+    /// not cut off beside empty space.
+    private var wideInfoStrip: some View {
+        HStack(spacing: 0) {
+            infoCells(width: nil)
+        }
+    }
+
+    @ViewBuilder private func infoCells(width: CGFloat?) -> some View {
+        if let latest {
+            info("Version", latest.version, footer: latest.date.map(Format.date) ?? "Latest", width: width)
+            if let size = latest.size { info("Size", Format.size(size), footer: "Download", width: width) }
+            if let minimum = latest.minOSVersion { info("Requires", "iOS \(minimum)", footer: "or later", width: width) }
+        }
+        info("Source", entry.source.name, footer: countText(app.versions.count, "version", "versions"), width: width)
+        if let category = app.category { info("Category", category.capitalized, footer: " ", width: width) }
+    }
+
+    private func info(_ title: String, _ value: String, footer: String, width: CGFloat?) -> some View {
         VStack(spacing: 4) {
             Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
             Text(footer).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(width: 110)
+        .frame(minWidth: width, maxWidth: width ?? .infinity)
         .padding(.vertical, 6)
         .overlay(alignment: .trailing) { Divider().frame(height: 36) }
     }

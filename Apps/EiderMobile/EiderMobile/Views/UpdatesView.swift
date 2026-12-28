@@ -31,16 +31,29 @@ struct UpdatesView: View {
                         }
                     }
                 } else {
-                    List {
-                        Section(countText(model.updates.count, "Update Available", "Updates Available")) {
-                            ForEach(model.updates) { offer in
-                                UpdateRow(offer: offer)
+                    AdaptivePane {
+                        List {
+                            Section(title) {
+                                ForEach(model.updates) { offer in
+                                    UpdateRow(offer: offer)
+                                }
+                            }
+                        }
+                        .readableScrollContent()
+                    } wide: { width in
+                        WidePage {
+                            PageSection(title: title) {
+                                CardGrid(width: width, items: model.updates.count) {
+                                    ForEach(model.updates) { offer in
+                                        // Room for the release notes a list row cuts to one line each.
+                                        UpdateRow(offer: offer, noteBlocks: 8, noteLines: 3).card()
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            .readableScrollContent()
             .navigationTitle("Updates")
             .refreshable { await model.refreshAllSources() }
             .settingsToolbar()
@@ -60,9 +73,15 @@ struct UpdatesView: View {
     }
 }
 
+extension UpdatesView {
+    private var title: String { countText(model.updates.count, "Update Available", "Updates Available") }
+}
+
 private struct UpdateRow: View {
     @Environment(MobileModel.self) private var model
     let offer: UpdateOffer<InstalledApp>
+    var noteBlocks = 3
+    var noteLines = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -93,7 +112,7 @@ private struct UpdateRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let notes = offer.version.notes, !notes.isEmpty {
-                MarkdownNotes(notes, font: .caption, maxBlocks: 3, lineLimit: 1).foregroundStyle(.secondary)
+                MarkdownNotes(notes, font: .caption, maxBlocks: noteBlocks, lineLimit: noteLines).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
