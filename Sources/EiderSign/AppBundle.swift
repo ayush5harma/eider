@@ -75,6 +75,23 @@ struct AppBundle {
 
     // MARK: Changes
 
+    /// Gives the owner write permission on `root` and everything in it; symlinks are left
+    /// alone. An IPA may carry files read-only and unpacking keeps their mode: Eider's own ships
+    /// OpenSSL.framework/OpenSSL as 0555, and zsign, which maps executables read-write, failed on
+    /// it with "Can't parse BundleExecute file!" (measured 2026-12-29).
+    static func makeWritable(_ root: URL) throws {
+        let manager = FileManager.default
+        func add(_ item: URL) throws {
+            let attributes = try manager.attributesOfItem(atPath: item.path)
+            guard attributes[.type] as? FileAttributeType != .typeSymbolicLink,
+                  let mode = (attributes[.posixPermissions] as? NSNumber)?.intValue, mode & 0o200 == 0 else { return }
+            try manager.setAttributes([.posixPermissions: mode | 0o200], ofItemAtPath: item.path)
+        }
+        try add(root)
+        guard let contents = manager.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+        for case let item as URL in contents { try add(item) }
+    }
+
     /// Deletes the removed paths and applies every Info.plist change. Paths
     /// that are not there are reported, not fatal.
     func applyEdits(_ options: SigningOptions, removing removed: [String], report: inout SigningReport) throws {

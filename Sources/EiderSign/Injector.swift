@@ -51,6 +51,7 @@ struct Injector {
             try FileManager.default.removeItem(at: destination)
         }
         try FileManager.default.copyItem(at: library.source, to: destination)
+        try AppBundle.makeWritable(destination)
 
         let mainPath: String
         switch path {
