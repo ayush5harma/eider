@@ -45,10 +45,12 @@ enum InstallReadiness: Sendable, Equatable {
     /// The manifest server is set but did not answer as one (no connection, or a status other
     /// than 200 or 400).
     case manifestServerUnreachable
+    /// No Wi-Fi, so the app would be served from 127.0.0.1, and the manifest server refuses that.
+    case manifestServerRefusesLoopback
     /// No root certificate made yet.
     case notSetUp
     /// The certificate on this device predates installs from the Wi-Fi address: it only covers
-    /// 127.0.0.1, which iOS refuses for installs. The new one has to be installed and trusted.
+    /// 127.0.0.1. The new one has to be installed and trusted.
     case certificateOutdated
     /// The root exists; its profile is not installed or not fully trusted.
     case needsTrust

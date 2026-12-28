@@ -30,8 +30,14 @@ struct AppInstaller: DeviceInstaller {
         guard let manifestServer else { return .needsManifestServer }
         async let reachability = ManifestServer.probe(manifestServer)
         let local = await localReadiness()
-        guard await reachability == .reachable else { return .manifestServerUnreachable }
-        return local
+        switch await reachability {
+        case .reachable: return local
+        case .refusesLoopback:
+            // Matters only when loopback is what an install would use.
+            let needsLoopback = LocalNetwork.installAddresses().first?.isLoopback == true
+            return needsLoopback ? .manifestServerRefusesLoopback : local
+        case .unexpectedStatus, .unreachable: return .manifestServerUnreachable
+        }
     }
 
     private func localReadiness() async -> InstallReadiness {
