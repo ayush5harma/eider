@@ -16,6 +16,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.2.4",
+          "buildVersion": "21",
+          "date": "2026-12-29",
+          "localizedDescription": "Updates finds the next release of a tweak when its source lists every release under a new name, such as Plus 1.1.5 and Plus 1.1.6. To update from 0.2.2 or earlier, be on Wi-Fi with Local Network allowed, then go to the Home Screen after confirming Install.",
+          "downloadURL": "https://github.com/ayush5harma/eider/releases/download/v0.2.4/Eider-iOS-0.2.4.ipa",
+          "size": 13662119,
+          "sha256": "57f38988c552b0b92b065f5910d7105a5ed0dbd3bc829a1dce333e6428548589",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.2.3",
           "buildVersion": "20",
           "date": "2026-12-29",
