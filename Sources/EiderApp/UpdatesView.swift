@@ -114,9 +114,9 @@ private struct UpdateRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.headline).lineLimit(1)
                         HStack(spacing: 5) {
-                            Text(update.installed.version.isEmpty ? "Installed" : update.installed.version)
+                            Text(update.fromText.isEmpty ? "Installed" : update.fromText)
                             Image(systemName: "arrow.right").imageScale(.small).accessibilityLabel("to")
-                            Text(update.version.version).foregroundStyle(.primary)
+                            Text(update.toText).foregroundStyle(.primary)
                         }
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)

@@ -151,14 +151,34 @@ app import EiderKit alone. Directories marked (Core) below live in
   the installed app);
   a file or plain-address install has none. `UpdateChecker` takes, per
   installed app, the origin's entry if that source is still added and still
-  lists it (id and name); otherwise, for an old entry, the entries with its
+  lists it (id and name) with that entry's other releases (below); otherwise, for an old entry, the entries with its
   bundle id in the source it recorded; otherwise the entries with its bundle id
   in any source that lists one name under that id (where several apps share an
   id, which of them this is cannot be told, so nothing is offered).
   A known origin is never widened to other sources. The offer is the
   candidate version that `ranksAbove` the rest, only if it is newer than the
   installed version (`AppVersion.isNewer`), and it names the source and entry
-  it comes from. `AppOperations.update` installs exactly that version from
+  it comes from.
+  A tweak source lists each release of a tweak as its own entry with the tweak's
+  version in the name, and keeps the old ones ("Facebook (Plus 1.1.5)" and
+  "(Plus 1.1.6)", both app version 591.0.0). `ReleaseName` therefore splits a
+  name into a family and its release numbers: dotted numbers go, with the empty
+  brackets they leave; everything else stays, so "NFB" and "NFB+TWI", "no
+  plugins" and not, "iOS 15" and "iOS 16", a beta and a release are different
+  families. Two dotted numbers stay too: a platform's ("iOS SDK 16.5") and the
+  app's own version beside the tweak's ("(5.2.2) Downgraded to 20.21.6"), which
+  says which build of one release this is. Within the origin's family the
+  highest app version wins, then the highest release in the name (compared
+  number by number, only between names with the same count of them), then the
+  date, then the first listed. At the installed app version a higher release in
+  the name is an update by itself (`UpdateOffer.isSameAppVersion`; `fromText`
+  and `toText` then show the names' numbers); a lower app version is never one.
+  The install records the offered entry's name as the new origin. The merge in
+  `CatalogMerge` keeps exact names, because each release is a row a person can
+  pick and its versions would read "591.0.0" several times; the any-source
+  fallback keeps them because it guesses from the bundle id alone, and a looser
+  reading would make that guess in more sources.
+  `AppOperations.update` installs exactly that version from
   there, keeps the installed options and data, and passes the installed id as
   `replacingBundleID`: an IPA whose final id differs stops before placement,
   so an update can replace the app it was asked to or nothing, never add a

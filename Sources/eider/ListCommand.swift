@@ -13,9 +13,24 @@ struct ListCommand: AsyncParsableCommand {
     }
 
     private struct UpdateInfo: Encodable {
+        /// The offered entry's name: in a tweak source it carries the tweak's version.
+        let name: String
         let version: String
         let build: String?
         let source: String
+        /// What the table shows: the name when the app's own version stays the same.
+        var label: String { isSameAppVersion ? name : version }
+        private let isSameAppVersion: Bool
+
+        private enum CodingKeys: String, CodingKey { case name, version, build, source }
+
+        init(_ offer: AvailableUpdate) {
+            name = offer.app.name
+            version = offer.version.version
+            build = offer.version.build
+            source = offer.sourceURL.absoluteString
+            isSameAppVersion = offer.isSameAppVersion
+        }
     }
 
     private struct Payload: Encodable { let apps: [Row] }
@@ -29,13 +44,11 @@ struct ListCommand: AsyncParsableCommand {
             let offers = StoreUpdateChecker.merge(catalog: try await operations.availableUpdates(), store: store, installed: apps)
             let updates = Dictionary(uniqueKeysWithValues: offers.map { ($0.installed.bundleID, $0) })
             let rows = apps.map { app in
-                Row(app: app, update: updates[app.bundleID].map {
-                    UpdateInfo(version: $0.version.version, build: $0.version.build, source: $0.sourceURL.absoluteString)
-                })
+                Row(app: app, update: updates[app.bundleID].map(UpdateInfo.init))
             }
             let table = Table.render(
                 ["NAME", "BUNDLE ID", "VERSION", "UPDATE", "PATH"],
-                rows.map { [$0.app.name, $0.app.bundleID, $0.app.version, $0.update.map { "-> \($0.version)" } ?? "-", $0.app.path.path] })
+                rows.map { [$0.app.name, $0.app.bundleID, $0.app.version, $0.update.map { "-> \($0.label)" } ?? "-", $0.app.path.path] })
             output.result(Payload(apps: rows), text: rows.isEmpty ? "No apps installed." : table)
         }
     }

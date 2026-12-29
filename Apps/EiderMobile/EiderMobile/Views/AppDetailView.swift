@@ -135,7 +135,11 @@ private struct Detail: View {
                 Text(app.developerName ?? entry.source.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 status
                 Spacer(minLength: 4)
-                getButton(for: latest, title: getTitle)
+                if let offer = model.offer(for: entry), offer.app.nameKey != app.nameKey {
+                    updateButton(offer)
+                } else {
+                    getButton(for: latest, title: getTitle)
+                }
             }
         }
     }
@@ -157,6 +161,19 @@ private struct Detail: View {
     private var getTitle: String {
         if case .updateAvailable = model.status(of: entry) { return "Update" }
         return "Get"
+    }
+
+    /// The update is another entry (this app's next release under its own name):
+    /// Get here would download this entry's own version again.
+    @ViewBuilder private func updateButton(_ offer: UpdateOffer<InstalledApp>) -> some View {
+        if let transfer = model.transfers[offer.id] {
+            TransferProgress(transfer: transfer).frame(maxWidth: 140)
+        } else {
+            Button("Update") { Task { await model.update(offer) } }
+                .contentActionStyle()
+                .disabled(model.isUpdatingAll)
+                .accessibilityLabel("Update to \(offer.app.name) \(offer.version.version)")
+        }
     }
 
     @ViewBuilder private func getButton(for version: CatalogVersion?, title: String) -> some View {

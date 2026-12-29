@@ -10,7 +10,7 @@ The Mac app's sources, browsing, versions, downloads, library and updates, on iP
 - **Library.**
   - IPAs the user downloaded or imported, from the Files app, the share sheet or "Open in".
   - The apps Eider signed and installed, each with its origin entry (source URL, bundle id, name) so Updates can follow it.
-- **Updates.** Origin entry first, then the same bundle id across sources only when that id has a single name. A tab badge, as on the Mac.
+- **Updates.** Origin entry first, with its later releases when the source lists each under its own name ("Plus 1.1.5", "Plus 1.1.6"), then the same bundle id across sources only when that id has a single name. A tab badge, as on the Mac.
 - **Certificates.**
   - Each certificate is one `.p12`, its password and one `.mobileprovision`, added together.
   - Shown: name, team, type (development, ad hoc, enterprise), expiry, whether this device is in the profile, and revocation status (OCSP).
@@ -283,7 +283,7 @@ Every section is optional and unknown keys are ignored. A `format` other than `e
 - **pairingFile** is validated and stored as the pairing setup screen does it. It does not change the install method, which stays what Settings says.
 - **origins** describe apps Eider did not install. Each becomes a record like the ones Eider keeps for its own installs, listed in Library, with no certificate and no build number. A record with the same bundle id is updated, not added again; if its source and listed name agree with the file, the listed id it knows is kept (see "Provenance and update matching" in docs/ARCHITECTURE.md). An origin naming Eider's own bundle id is `present` and records nothing: Eider follows itself through its own source.
 
-For Updates to follow an origin, `version` is the installed `CFBundleShortVersionString` (a source's newer version is offered, an equal one is not), `bundleIdentifier` is the installed id and `name` the name the source lists the app under. `sourceURL` should be that of a source in the list, written the same way; while it is not, or does not list the app under that id and name, the usual fallback applies (any source listing a single name under the bundle id). An app installed under an id its source does not list is not matched.
+For Updates to follow an origin, `version` is the installed `CFBundleShortVersionString` (a source's newer version is offered, an equal one is not), `bundleIdentifier` is the installed id and `name` the name the source lists the app under. `sourceURL` should be that of a source in the list, written the same way; while it is not, or does not list the app under that id and name (or another release of that name), the usual fallback applies (any source listing a single name under the bundle id). An app installed under an id its source does not list is not matched.
 
 ```json
 {

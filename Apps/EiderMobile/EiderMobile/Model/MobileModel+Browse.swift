@@ -37,10 +37,17 @@ extension MobileModel {
         }
     }
 
+    /// The update of the app installed from this entry. It may come from another
+    /// entry: the source's next release, listed under its own name.
+    func offer(for entry: SourcedApp) -> UpdateOffer<InstalledApp>? {
+        guard let local = installedRecord(for: entry) else { return nil }
+        return updates.first { $0.installed.bundleID == local.bundleID }
+    }
+
     func status(of entry: SourcedApp) -> InstallStatus {
         guard let local = installedRecord(for: entry) else { return .notInstalled }
-        if let offer = updates.first(where: { $0.installed.bundleID == local.bundleID }) {
-            return .updateAvailable(from: local.version, to: offer.version.version)
+        if let offer = offer(for: entry) {
+            return .updateAvailable(from: offer.fromText, to: offer.toText)
         }
         return .installed(version: local.version)
     }

@@ -48,7 +48,7 @@ final class OperationsTests: XCTestCase {
                 let app = InstalledApp(
                     bundleID: "com.x", name: installedName, version: "2.0", build: "1",
                     path: destination.appendingPathComponent("X.app"), sourceURL: options.sourceURL,
-                    ipaSHA256: options.ipaSHA256, options: options)
+                    origin: options.origin, ipaSHA256: options.ipaSHA256, options: options)
                 try await library.record(app)
                 return app
             },
@@ -197,6 +197,27 @@ final class OperationsTests: XCTestCase {
         XCTAssertFalse(options.resetData, "an update never wipes the app's data")
         XCTAssertEqual(options.sourceURL, sourceURL)
         XCTAssertTrue(StubURLProtocol.requests.contains { $0.url?.lastPathComponent == "com.x-2.0.ipa" })
+    }
+
+    /// The offer comes from an entry with another name, so the library must take that name.
+    func testAnUpdateFoundByNameRecordsTheNewEntryAndIsNotOfferedAgain() async throws {
+        func entry(_ tweak: String) -> String {
+            #"{"name":"X (Plus \#(tweak))","bundleIdentifier":"com.x","versions":[{"version":"2.0","downloadURL":"https://cdn.example.com/plus-\#(tweak).ipa"}]}"#
+        }
+        fake.set(sourceURL, json: #"{"name":"S","apps":[\#(entry("1.1.5")),\#(entry("1.1.6"))]}"#)
+        let ops = operations()
+        let added = try await ops.sources.add(url: sourceURL)
+        _ = try await ops.install(app: try XCTUnwrap(added.apps.first), from: added)
+        let offered = try await ops.availableUpdates()
+        XCTAssertEqual(offered.map(\.app.name), ["X (Plus 1.1.6)"])
+
+        _ = try await ops.update(bundleID: "com.x")
+
+        XCTAssertEqual(StubURLProtocol.requests.last?.url?.lastPathComponent, "plus-1.1.6.ipa")
+        let stored = try await ops.library.app(bundleID: "com.x")
+        XCTAssertEqual(stored?.origin?.entryName, "X (Plus 1.1.6)")
+        let again = try await ops.availableUpdates()
+        XCTAssertTrue(again.isEmpty)
     }
 
     func testUpdateNeverRunsForcedEvenIfTheLibraryFileSaysSo() async throws {

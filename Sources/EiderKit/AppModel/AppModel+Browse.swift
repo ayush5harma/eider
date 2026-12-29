@@ -46,7 +46,7 @@ extension AppModel {
     public func status(of app: CatalogApp) -> InstallStatus {
         guard let local = installedByBundleID[app.bundleID] else { return .notInstalled }
         if let update = updates[app.bundleID] {
-            return .updateAvailable(from: local.version, to: update.version.version)
+            return .updateAvailable(from: update.fromText, to: update.toText)
         }
         return .installed(version: local.version)
     }

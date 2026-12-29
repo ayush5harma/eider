@@ -55,6 +55,21 @@ final class AppModelLibraryBrowseTests: XCTestCase {
         XCTAssertEqual(model.status(of: byID["com.three"]!), .notInstalled)
     }
 
+    /// "2.0 installed, 2.0 available" said nothing: the names carry the versions that differ.
+    func testBrowseStatusOfARenamedReleaseShowsTheNamesVersions() async throws {
+        let (model, paths) = try await model(sourceA: F.altStore(name: "A", apps: [
+            ("com.one", "One (Plus 1.1.6)", "Dev", ["2.0"]), ("com.one", "One (Plus 1.1.5)", "Dev", ["2.0"]),
+        ]))
+        try await record([InstalledApp(
+            bundleID: "com.one", name: "One", version: "2.0", build: "2.0", path: URL(fileURLWithPath: "/tmp/x.app"),
+            origin: InstallOrigin(sourceURL: F.sourceA, entryID: "com.one", entryName: "One (Plus 1.1.5)"), options: InstallOptions())], in: paths)
+        await model.reload()
+
+        let byName = Dictionary(uniqueKeysWithValues: model.catalog.map { ($0.app.name, $0) })
+        XCTAssertEqual(model.status(of: byName["One (Plus 1.1.5)"]!), .updateAvailable(from: "1.1.5", to: "1.1.6"))
+        XCTAssertEqual(model.status(of: byName["One (Plus 1.1.6)"]!), .notInstalled)
+    }
+
     func testBrowseSearchMatchesNameDeveloperAndBundleIDIgnoringCaseAndAccents() async throws {
         let (model, _) = try await model(sourceA: F.altStore(name: "A", apps: [
             ("com.zeta.app", "Zeta Notes", "Acme Studio", ["1"]), ("org.alpha", "Alpha Café", "Beta Works", ["1"]),
