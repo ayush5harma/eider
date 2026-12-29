@@ -12,14 +12,18 @@ extension CatalogVersion {
     /// reliable field: in the 17,430-entry source this was written against,
     /// BlockerX 6.4.2 is dated 12 July and 6.5.3 is dated 25 May.
     func ranksAbove(_ other: CatalogVersion) -> Bool {
-        let order = AppVersion.compare(version, other.version)
+        let order = numberOrder(to: other)
         if order != .orderedSame { return order == .orderedDescending }
-        if AppVersion.isDottedNumeric(version), let build, let otherBuild = other.build,
-           !build.isEmpty, !otherBuild.isEmpty {
-            let buildOrder = AppVersion.compare(build, otherBuild)
-            if buildOrder != .orderedSame { return buildOrder == .orderedDescending }
-        }
         return (date ?? .distantPast) > (other.date ?? .distantPast)
+    }
+
+    /// The part of `ranksAbove` before the date: the version number, then the build.
+    func numberOrder(to other: CatalogVersion) -> ComparisonResult {
+        let order = AppVersion.compare(version, other.version)
+        if order != .orderedSame { return order }
+        guard AppVersion.isDottedNumeric(version), let build, let otherBuild = other.build,
+              !build.isEmpty, !otherBuild.isEmpty else { return .orderedSame }
+        return AppVersion.compare(build, otherBuild)
     }
 }
 

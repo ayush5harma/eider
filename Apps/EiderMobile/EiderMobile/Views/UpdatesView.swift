@@ -89,7 +89,7 @@ private struct UpdateRow: View {
                 AppIcon(url: offer.app.iconURL, sourceURL: offer.sourceURL, side: 52, name: offer.app.name)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(offer.installed.name).font(.headline).lineLimit(1)
-                    Text("\(offer.installed.version) \u{2192} \(offer.version.version)")
+                    Text("\(offer.fromText) \u{2192} \(offer.toText)")
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     Text([offer.sourceName.isEmpty ? nil : offer.sourceName, offer.version.size.map(Format.size)]
                         .compactMap { $0 }.joined(separator: " \u{00B7} "))
